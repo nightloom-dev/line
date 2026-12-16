@@ -37,8 +37,8 @@ Shared: root config, `package.json`, CI. The first PR that creates them is revie
 
 | Who | What | When |
 | --- | --- | --- |
-| Artem | Twilio account and a US number (gate 1), Monid account and key, model keys in `.env` | first |
-| Artem | Real call for the demo: pick a friendly business and a harmless question | before recording |
+| unwinned | Twilio account and a US number (gate 1), Monid account and key, model keys in `.env` | first |
+| unwinned | Real call for the demo: pick a friendly business and a harmless question | before recording |
 | Naezo | Voice for the role-play operator line, rehearsal runs with N7 | after N6 |
 | Both | Review the contract (N1) before anyone builds against it | first |
 
