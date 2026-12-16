@@ -19,7 +19,7 @@ Line places a phone call to a business on the user's behalf and lets the user st
 | Practice | AI operator with a hidden floor, no phone | Model only |
 | Bills | List of bills with promo end dates, one tap to renegotiate | Local storage |
 
-## 2. Screens (generated with OpenUI Lang)
+## 2. Screens (built from OpenUI Lang)
 
 1. **Mission** (before the call). Built for the goal: current plan, leverage cards (competitor offers at the address, recent customer reports, applicable rules with a quote), target slider, red-line toggles, buttons: Call, Text instead, Scout first.
 2. **Live call.** Status bar (menu path chips, hold timer, agent name), facts list that grows as the agent confirms things, buttons: Join the call, Hang up.
