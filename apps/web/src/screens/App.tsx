@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent } from "../cards/contract";
 import { httpTools } from "../tools/client";
-import { demoTools } from "../tools/demo";
 import { LiveCall } from "./LiveCall";
 import { Mission, missions, type CallPlan } from "./Mission";
 import { Scout } from "./Scout";
@@ -16,8 +15,9 @@ const name = params.get("sample") ?? "";
 const sample: SampleName = Object.hasOwn(sampleLogs, name) ? (name as SampleName) : "internet-bill";
 const speed = Number(params.get("speed")) || 1;
 const live = params.has("live");
-// Development only: made-up scout data when the tools service is not running.
-const demo = import.meta.env.DEV ? demoTools(sample, speed) : undefined;
+// Development only: made-up scout data when the tools service is not running. Loaded on first use, and
+// left out of production builds altogether.
+const loadDemo = import.meta.env.DEV ? () => import("../tools/demo").then((m) => m.demoTools(sample, speed)) : undefined;
 
 type View = { at: "mission" } | { at: "scout"; plan: CallPlan } | { at: "call"; plan: CallPlan; business: string };
 
@@ -34,7 +34,7 @@ export function App() {
         goal={mission.goal}
         scout={mission.scout}
         tools={httpTools}
-        demo={demo}
+        demo={loadDemo}
         pollMs={1500 / speed}
         onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name })}
         onBack={toMission}
@@ -65,8 +65,8 @@ function CallFlow({ business, plan, onDone }: { business: string; plan: CallPlan
   const send = (event: ClientEvent) => call.current?.send(event);
 
   return events.some((e) => e.type === "summary") ? (
-    <Summary events={events} business={business} onDone={onDone} />
+    <Summary events={events} business={business} sample={!live} onDone={onDone} />
   ) : (
-    <LiveCall events={events} send={send} business={business} target={plan.target} onExit={onDone} />
+    <LiveCall events={events} send={send} business={business} target={plan.target} sample={!live} onExit={onDone} />
   );
 }

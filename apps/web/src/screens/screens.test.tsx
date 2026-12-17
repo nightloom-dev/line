@@ -121,6 +121,17 @@ describe("LiveCall", () => {
     expect(document.body.textContent).not.toContain("4321");
   });
 
+  it("says plainly when a sample plays instead of a real call", async () => {
+    const { rerender } = render(<LiveCall events={sample("stock-check", (e) => e.type === "card")} send={() => {}} {...props} sample />);
+    expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);
+    expect(screen.getByText(/^Sample call/, { selector: ".eyebrow" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Call status" })).getByText("Sample, nothing dialed")).toBeTruthy();
+    rerender(<LiveCall events={sample("stock-check", (e) => e.type === "card")} send={() => {}} {...props} />);
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.queryByText("Sample, nothing dialed")).toBeNull();
+    expect(screen.getByText(/^Live call/, { selector: ".eyebrow" })).toBeTruthy();
+  });
+
   it("hang up and join go to the call; an ended call offers the way back", async () => {
     const send = vi.fn();
     const onExit = vi.fn();
@@ -155,6 +166,14 @@ describe("Summary", () => {
     expect(screen.getByRole("button", { name: /Remind me on Dec 14, 2027/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New mission" }));
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it("says plainly when the call was a sample", async () => {
+    const { rerender } = render(<Summary events={sample("stock-check")} business="Riverside Cycles" sample onDone={() => {}} />);
+    expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);
+    expect(screen.getByText("Sample call summary · Riverside Cycles")).toBeTruthy();
+    rerender(<Summary events={sample("stock-check")} business="Riverside Cycles" onDone={() => {}} />);
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("a summary without prices has no savings bar", async () => {
@@ -310,7 +329,7 @@ describe("Scout", () => {
     tools.lookup.mockRejectedValue(new Unreachable("The tools service is not reachable (HTTP 502)"));
     const demo = { ...fakeTools({ calls: [] }), demo: true };
     demo.lookup.mockResolvedValue({ businesses: [{ name: "Demo Shop", phone: "+15125550101", placeId: "d1" }], receipt: { source: "Demo data", tool: "demo", costUsd: 0 } });
-    render(<Scout goal="g" scout={scout} tools={tools} demo={demo} onCall={() => {}} onBack={() => {}} />);
+    render(<Scout goal="g" scout={scout} tools={tools} demo={async () => demo} onCall={() => {}} onBack={() => {}} />);
     expect(screen.queryByRole("note")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Find places" }));
     await flush();

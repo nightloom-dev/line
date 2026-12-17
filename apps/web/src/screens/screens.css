@@ -183,6 +183,17 @@
   background: var(--faint);
   animation: none;
 }
+/* Stays in view in the sticky bar after the sample banner has scrolled away. */
+.sample-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--warn);
+  border: 1px dashed color-mix(in oklch, var(--warn) 50%, transparent);
+  border-radius: 999px;
+}
 .call-path {
   display: flex;
   flex-wrap: wrap;

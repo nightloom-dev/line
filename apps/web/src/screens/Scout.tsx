@@ -70,8 +70,8 @@ type Props = {
   goal: string;
   scout: NonNullable<Mission["scout"]>;
   tools: Tools;
-  /** Used instead of `tools` when it is not reachable (development only); the screen then says it is demo data. */
-  demo?: Tools;
+  /** Loads the stand-in for `tools` when it is not reachable (development only); the screen then says it is demo data. */
+  demo?: () => Promise<Tools>;
   /** How often running calls are polled. */
   pollMs?: number;
   /** Tap on a row: a steered call to that business. */
@@ -103,10 +103,11 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
     setError(undefined);
     try {
       const request = { query, near };
-      setFound(await api.lookup(request).catch((err) => {
+      setFound(await api.lookup(request).catch(async (err) => {
         if (!(err instanceof Unreachable) || !demo || api.demo) throw err;
-        setApi(demo);
-        return demo.lookup(request);
+        const standIn = await demo();
+        setApi(standIn);
+        return standIn.lookup(request);
       }));
       setPicked([]);
     } catch (err) {
