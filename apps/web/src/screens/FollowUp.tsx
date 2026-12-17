@@ -77,6 +77,7 @@ export function FollowUp({ kind, business, contact, facts, sample, tools, demo, 
   const [error, setError] = useState<string>();
   // Kept while a send of the previewed body got no answer: the repeat then sends (and charges) once.
   const requestId = useRef<string>(undefined);
+  const idBody = useRef<string>(undefined); // the body requestId was made for
   const Icon = kind === "email" ? Mail : FileText;
 
   const preview = async () => {
@@ -92,7 +93,9 @@ export function FollowUp({ kind, business, contact, facts, sample, tools, demo, 
       const answer = await orDemo<EmailPreviewResponse | LetterPreviewResponse>(api, demo, setApi, (t) =>
         kind === "email" ? t.previewEmail(body as EmailRequest) : t.previewLetter(body as LetterRequest),
       );
-      requestId.current = undefined; // a new body: its first send is a new request
+      // a changed body is a new request; the same body keeps an unanswered send's id, so it cannot go out twice
+      if (idBody.current !== JSON.stringify(body)) requestId.current = undefined;
+      idBody.current = JSON.stringify(body);
       setStep({ at: "preview", body, answer });
     } catch (e) {
       setError(messageOf(e));

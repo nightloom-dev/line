@@ -120,10 +120,11 @@ describe("Follow-up", () => {
     expect(panel.getByText(/Letter scheduled/)).toBeTruthy();
   });
 
-  it("letter: after an answered error, or a new preview, the next send is a new request", async () => {
+  it("letter: after an answered error, or a changed body, the next send is a new request", async () => {
     const sendLetter = vi
       .fn<Tools["sendLetter"]>()
       .mockRejectedValueOnce(new Unreachable("down"))
+      .mockRejectedValueOnce(new ToolsError({ code: "provider_error", message: "Lob could not mail it" }))
       .mockRejectedValueOnce(new ToolsError({ code: "provider_error", message: "Lob could not mail it" }))
       .mockImplementation(mailed);
     const panel = await openFollowUp("Send a letter", stub({ previewLetter: proof, sendLetter }));
@@ -137,15 +138,23 @@ describe("Follow-up", () => {
     await mail(); // no answer: the id is kept…
     fireEvent.click(panel.getByRole("button", { name: "Not now" }));
     fireEvent.click(panel.getByRole("button", { name: "Edit" }));
-    fireEvent.click(panel.getByRole("button", { name: "Preview" })); // …until a new preview: a new body
+    fireEvent.click(panel.getByRole("button", { name: "Preview" })); // …through a re-preview of the same body…
+    await settle();
+    fireEvent.click(panel.getByRole("button", { name: "Mail the letter" }));
+    await mail(); // answered with an error
+    fireEvent.click(panel.getByRole("button", { name: "Not now" }));
+    fireEvent.click(panel.getByRole("button", { name: "Edit" }));
+    fireEvent.change(panel.getByLabelText("Letter"), { target: { value: "A changed letter." } });
+    fireEvent.click(panel.getByRole("button", { name: "Preview" })); // …until the body changes
     await settle();
     fireEvent.click(panel.getByRole("button", { name: "Mail the letter" }));
     await mail(); // answered with an error
     expect(panel.getByRole("alert").textContent).toBe("Lob could not mail it");
     await mail();
-    const [a, b, c] = sendLetter.mock.calls.map(([r]) => r.requestId);
-    expect(b).not.toBe(a);
-    expect(c).not.toBe(b);
+    const [a, b, c, d] = sendLetter.mock.calls.map(([r]) => r.requestId);
+    expect(b).toBe(a); // same body after an unanswered send: never a second letter
+    expect(c).not.toBe(b); // answered error and a changed body: a new request
+    expect(d).not.toBe(c); // answered error: a new request
   });
 
   it("in development without the tools service, the preview is the labelled demo and sending is off", async () => {
