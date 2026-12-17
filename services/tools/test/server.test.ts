@@ -309,6 +309,13 @@ describe("letter", () => {
     expect(run.input.body.to).toMatchObject({ address_line1: "1 Example Plaza", address_state: "PA", address_zip: "19103" });
   });
 
+  it("waits for a proof Lob is still rendering", async () => {
+    const proof = fixture("lob-letters-preview");
+    fakeMonid((r) => (r.method === "GET" ? { body: proof } : { status: 202, body: { runId: proof.runId, status: "RUNNING" } }));
+    const { json } = await api("/api/tools/letter/preview", letter);
+    expect(LetterPreviewResponse.parse(json).proofUrl).toBe(proof.output.url);
+  });
+
   it("refuses letter HTML over Lob's 10,000 characters before asking Monid", async () => {
     const requests = fakeMonid();
     const html = `<p>${"x".repeat(10_000)}</p>`;
