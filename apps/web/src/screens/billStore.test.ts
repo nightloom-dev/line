@@ -32,10 +32,11 @@ describe("bill store", () => {
         { ...gym, id: "b4", phone: "555-0147" }, // not E.164
         { id: "b5", name: "", provider: "x", price: 1 },
         null,
+        { ...gym, id: "b1" }, // a repeated id
       ]),
     );
     expect(loadBills()).toEqual([internet]);
-    expect(warn).toHaveBeenCalledTimes(5);
+    expect(warn).toHaveBeenCalledTimes(6);
 
     for (const junk of ["{not json", '{"bills": []}', "42"]) {
       warn.mockClear();

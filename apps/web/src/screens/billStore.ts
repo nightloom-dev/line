@@ -31,11 +31,19 @@ export function loadBills(): Bill[] {
     console.warn("bills: dropped saved bills that are not a list", saved);
     return [];
   }
+  const ids = new Set<string>();
   return saved.flatMap((item) => {
     const bill = Bill.safeParse(item);
-    if (bill.success) return [bill.data];
-    console.warn("bills: dropped a saved bill that does not match", item, bill.error.issues);
-    return [];
+    if (!bill.success) {
+      console.warn("bills: dropped a saved bill that does not match", item, bill.error.issues);
+      return [];
+    }
+    if (ids.has(bill.data.id)) {
+      console.warn("bills: dropped a saved bill with a repeated id", item); // edits and React keys go by id
+      return [];
+    }
+    ids.add(bill.data.id);
+    return [bill.data];
   });
 }
 
