@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent } from "../cards/contract";
 import { httpTools } from "../tools/client";
+import { missionFor, type Bill } from "./billStore";
+import { Bills } from "./Bills";
 import { LiveCall } from "./LiveCall";
 import { Mission, missions, type CallPlan } from "./Mission";
 import { Scout } from "./Scout";
@@ -22,17 +24,43 @@ const loadDemo = import.meta.env.DEV ? () => import("../tools/demo").then((m) =>
 
 type View =
   | { at: "mission" }
+  | { at: "bills" }
   | { at: "scout"; plan: CallPlan }
   | { at: "text"; plan: CallPlan; phone: string }
   | { at: "call"; plan: CallPlan; business: string; contact?: Mission["contact"] };
 
-/** Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text. */
+// Links into the app: #bills opens the Bills board.
+const fromHash = (hash: string): View => (hash === "#bills" ? { at: "bills" } : { at: "mission" });
+
+/**
+ * Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text;
+ * Bills → Renegotiate → the same Mission, built for that bill.
+ */
 export function App() {
-  const [view, setView] = useState<View>({ at: "mission" });
-  const mission = missions[sample];
+  const [view, setView] = useState<View>(() => fromHash(location.hash));
+  const [bill, setBill] = useState<Bill>(); // the bill being renegotiated, if any
+  const mission = bill ? missionFor(bill) : missions[sample];
   const toMission = () => setView({ at: "mission" });
   const phone = mission.contact?.phone;
+  useEffect(() => {
+    const follow = () => setView(fromHash(location.hash));
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
 
+  if (view.at === "bills")
+    return (
+      <Bills
+        onRenegotiate={(b) => {
+          setBill(b);
+          toMission();
+        }}
+        onBack={() => {
+          setBill(undefined);
+          toMission();
+        }}
+      />
+    );
   if (view.at === "call") return <CallFlow {...view} onDone={toMission} />;
   if (view.at === "text")
     return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
@@ -50,7 +78,9 @@ export function App() {
     );
   return (
     <Mission
+      key={bill?.id}
       mission={mission}
+      onBills={() => setView({ at: "bills" })}
       onCall={(plan) => setView({ at: "call", plan, business: mission.business, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
       onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}

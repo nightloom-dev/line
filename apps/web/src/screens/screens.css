@@ -1,4 +1,4 @@
-/* Screens: Mission, Live call, Summary, Scout, Text, Follow-up. Page layout and the line motif live in main.css. */
+/* Screens: Mission, Live call, Summary, Scout, Text, Follow-up, Bills. Page layout and the line motif live in main.css. */
 
 .eyebrow {
   margin: 0 0 12px;
@@ -9,6 +9,20 @@
 }
 .screen-head p.eyebrow {
   color: var(--accent);
+}
+
+/* The eyebrow with a link to another screen on its right. */
+.head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.head-row .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
 }
 
 .section-title {
@@ -626,6 +640,52 @@
 }
 .confirm .card-title svg {
   color: var(--warn);
+}
+
+/* ---------- Bills ---------- */
+
+/* The line again, as a calendar: one bill per promo end. A promo that ends within 30 days (or has ended)
+   gets the filled dot; only the soonest one pulses. */
+.bills > li::before,
+.bills > li:last-child::before {
+  background: var(--bg);
+  animation: none;
+}
+.bills > li[data-soon]::before {
+  background: var(--accent);
+}
+.bills > li[data-soon]:first-child::before {
+  animation: live 1.8s ease-out infinite;
+}
+.bills > li[data-soon] .item-meta span {
+  color: var(--warn);
+}
+.bill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.bill-price {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.bill-price span {
+  margin-left: 3px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.bill-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
 @media (max-width: 900px) {

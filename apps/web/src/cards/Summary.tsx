@@ -3,7 +3,7 @@ import { BellRing, CircleCheck, FileText, Mail } from "lucide-react";
 import { SummaryProps } from "./contract";
 import { useTap } from "./tap";
 
-const day = (iso: string) =>
+export const day = (iso: string) =>
   new Date(`${iso}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export const Summary = defineComponent({

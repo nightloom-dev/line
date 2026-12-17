@@ -3,7 +3,7 @@ import { BadgeDollarSign } from "lucide-react";
 import { OfferProps } from "./contract";
 import { useTap } from "./tap";
 
-const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+export const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 export const Offer = defineComponent({
   name: "Offer",
