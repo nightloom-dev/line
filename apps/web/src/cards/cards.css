@@ -251,6 +251,82 @@ blockquote.card-title::after {
   color: var(--text);
 }
 
+/* ---------- Summary ---------- */
+
+.savings {
+  display: grid;
+  gap: 8px;
+}
+.savings-figure {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.savings-figure span {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+/* The whole bar is the old price; the neutral part is what is still paid, the accent part is saved. */
+.savings-bar {
+  height: 10px;
+  overflow: hidden;
+  background: var(--accent);
+  border-radius: 999px;
+}
+.savings-bar span {
+  display: block;
+  height: 100%;
+  background: color-mix(in oklch, var(--faint) 55%, var(--surface));
+  box-shadow: inset -2px 0 0 var(--surface);
+  animation: fill 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes fill {
+  from {
+    width: 100%;
+  }
+}
+.savings-legend {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 13px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.summary-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+}
+.summary-facts dt {
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.summary-facts dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 540;
+}
+.mono {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+}
+.btn svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

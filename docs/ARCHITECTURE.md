@@ -7,7 +7,7 @@ Read this before opening code. Every file lives where this map says; if a new fi
 ```
 apps/web/                  unwinned  browser app: screens, card library, OpenUI renderer
   src/main.tsx, main.css            entry, colours and base styles
-  src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Card (renders
+  src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary, Card (renders
                                      OpenUI Lang, emits taps), Gallery (dev page with every card),
                                      contract.ts (call events and card schemas; moves to packages/contract)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice

@@ -63,3 +63,12 @@ export const ReceiptProps = z.object({
   cost: z.number().describe("What the lookup cost in USD"),
   detail: z.string().optional().describe("What was looked up"),
 });
+
+export const SummaryProps = z.object({
+  outcome: z.string().describe("What the call achieved, one sentence"),
+  agent: z.string().optional().describe('Agent name and team, e.g. "Maria, loyalty team"'),
+  confirmation: z.string().optional().describe("Confirmation or reference number the agent gave"),
+  before: z.number().optional().describe("Monthly price in USD before the call"),
+  after: z.number().optional().describe("Monthly price in USD agreed on the call"),
+  remindOn: z.string().optional().describe("Date to check back, YYYY-MM-DD, e.g. two weeks before a promo ends"),
+});

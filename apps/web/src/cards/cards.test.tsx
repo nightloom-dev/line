@@ -78,6 +78,20 @@ describe("cards render from OpenUI Lang and emit contract taps", () => {
     expect(screen.getByText("Agent: Maria, loyalty team")).toBeTruthy();
   });
 
+  it("Summary", async () => {
+    const onTap = renderCard("summary");
+    expect(await screen.findByText("BW-48213-K")).toBeTruthy();
+    expect(screen.getByText("$39")).toBeTruthy();
+    await click("Email the confirmation");
+    await click("Send a letter");
+    await click("Remind me on Dec 14, 2027");
+    expect(onTap.mock.calls.map(([tap]) => [tap.action, tap.value])).toEqual([
+      ["follow_up", "email"],
+      ["follow_up", "letter"],
+      ["remind", "2027-12-14"],
+    ]);
+  });
+
   it("Receipt shows source and cost", async () => {
     renderCard("receipt-1");
     expect(await screen.findByText("Monid web search")).toBeTruthy();

@@ -34,6 +34,11 @@ export const samples = [
     at: "06:40",
     openui: `root = FactList(["Agent: Maria, loyalty team", "Current plan: $89/mo, promo ended Oct 31", "New price starts on the next bill"], "Confirmed so far")`,
   },
+  {
+    id: "summary",
+    at: "08:10",
+    openui: `root = Summary("Internet 500 lowered to $50/mo for 12 months, no contract", "Maria, loyalty team", "BW-48213-K", 89, 50, "2027-12-14")`,
+  },
 ];
 
 type Sample = (typeof samples)[number];
