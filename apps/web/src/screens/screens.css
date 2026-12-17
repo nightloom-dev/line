@@ -1,4 +1,4 @@
-/* Screens: Mission, Live call, Summary, Scout. Page layout and the line motif live in main.css. */
+/* Screens: Mission, Live call, Summary, Scout, Text. Page layout and the line motif live in main.css. */
 
 .eyebrow {
   margin: 0 0 12px;
@@ -515,6 +515,20 @@
 }
 .scout-back {
   margin-top: 28px;
+}
+
+/* ---------- Text ---------- */
+
+.sms-text {
+  max-width: 60ch;
+  margin: 0;
+  text-wrap: pretty;
+}
+.call-card > .sms-text {
+  color: var(--text);
+}
+.composer {
+  gap: 12px;
 }
 
 @media (max-width: 900px) {

@@ -1,3 +1,4 @@
+import type { Address } from "@line/tools-api";
 import { MessageSquareText, MessagesSquare, Phone, Radar, Scale, Store } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
@@ -18,12 +19,22 @@ export type Mission = {
   redLines: { id: string; label: string; on: boolean }[];
   /** What Scout first looks up and asks; without it there is no scout for this mission. */
   scout?: { query: string; near: string; question: string; onBehalfOf: string };
+  /** How to reach the business outside a call: Text mode and follow-ups. */
+  contact?: { phone?: string; email?: string; address?: Address };
 };
 
 /** What the user set before the call. */
 export type CallPlan = { target?: number; redLines: string[] };
 
 // Sample data: business names are made up, figures are illustrative, rule text is paraphrased.
+// Phone numbers are in the fictional 555-01xx range, email domains are .example.
+
+/** Who Line acts for, until there is a profile: the opening text and follow-ups name them. */
+export const customer = {
+  name: "Alex Rivera",
+  address: { name: "Alex Rivera", line1: "1458 Alder St", city: "Portland", state: "OR", zip: "97214" } satisfies Address,
+};
+
 export const missions: Record<SampleName, Mission> = {
   "internet-bill": {
     goal: "Lower the internet bill",
@@ -65,6 +76,11 @@ export const missions: Record<SampleName, Mission> = {
       question: "What is your monthly price for 500 Mbps internet at 100 Congress Ave, and does it need a contract?",
       onBehalfOf: "Alex Rivera",
     },
+    contact: {
+      phone: "+12125550147",
+      email: "retention@brightwave.example",
+      address: { name: "Brightwave Internet", line1: "PO Box 4410", city: "Denver", state: "CO", zip: "80217" },
+    },
   },
   "stock-check": {
     goal: "Find a Shimano 105 cassette, 11-34",
@@ -86,6 +102,7 @@ export const missions: Record<SampleName, Mission> = {
       question: "Do you have a Shimano 105 cassette, 11-34, in stock, and what is the price?",
       onBehalfOf: "Alex Rivera",
     },
+    contact: { phone: "+15035550163" },
   },
 };
 
