@@ -6,7 +6,10 @@ Read this before opening code. Every file lives where this map says; if a new fi
 
 ```
 apps/web/                  unwinned  browser app: screens, card library, OpenUI renderer
-  src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt
+  src/main.tsx, main.css            entry, colours and base styles
+  src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Card (renders
+                                     OpenUI Lang, emits taps), Gallery (dev page with every card),
+                                     contract.ts (card schemas and Tap; moves to packages/contract)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice
   src/call/                          call socket client; replays contract sample logs offline
   src/tools/                         client for the tools API
@@ -58,4 +61,4 @@ browser ── /ws/call/:id ────► services/call  ◄── /twilio/med
 
 ## Stack
 
-TypeScript, Node 24, npm workspaces, Vite + React with the OpenUI React renderer, vitest for units, Playwright for e2e. One `npm run check` before every PR.
+TypeScript 6.0 (dependency-cruiser cannot read 7.0), Node 24, npm workspaces, Vite + React with the OpenUI React renderer (`@openuidev/react-lang`), vitest for units, Playwright for e2e. One `npm run check` before every PR; it runs each workspace's `typecheck` and `test` scripts, so every new module defines both. The `@openuidev/lang-core` install script (usage telemetry) is blocked in the root `package.json`.
