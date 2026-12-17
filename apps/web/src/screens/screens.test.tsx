@@ -162,7 +162,7 @@ describe("Summary", () => {
     expect(screen.getByText("Confirmation BW-48213-K")).toBeTruthy(); // facts from the call
 
     fireEvent.click(screen.getByRole("button", { name: "Email the confirmation" }));
-    expect(screen.getByRole("status").textContent).toMatch(/not connected yet/);
+    expect(screen.getByRole("region", { name: "Follow-up email" })).toBeTruthy(); // FollowUp.test.tsx covers it
     expect(screen.getByRole("button", { name: /Remind me on Dec 14, 2027/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New mission" }));
     expect(onDone).toHaveBeenCalled();
