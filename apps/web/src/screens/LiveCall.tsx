@@ -120,8 +120,8 @@ export function LiveCall({ events, send, business, target, sample, onExit }: Pro
           {states[status]}
         </span>
         {sample && (
-          <span className="sample-chip">
-            <FlaskConical aria-hidden size={13} /> Sample, nothing dialed
+          <span className="sample-chip" title="Sample call: nothing is dialed">
+            <FlaskConical aria-hidden size={13} /> Sample
           </span>
         )}
         <ol className="call-path" aria-label="Menu path">

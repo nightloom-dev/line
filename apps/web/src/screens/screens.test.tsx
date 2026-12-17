@@ -125,10 +125,10 @@ describe("LiveCall", () => {
     const { rerender } = render(<LiveCall events={sample("stock-check", (e) => e.type === "card")} send={() => {}} {...props} sample />);
     expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);
     expect(screen.getByText(/^Sample call/, { selector: ".eyebrow" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Call status" })).getByText("Sample, nothing dialed")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Call status" })).getByText("Sample")).toBeTruthy();
     rerender(<LiveCall events={sample("stock-check", (e) => e.type === "card")} send={() => {}} {...props} />);
     expect(screen.queryByRole("note")).toBeNull();
-    expect(screen.queryByText("Sample, nothing dialed")).toBeNull();
+    expect(screen.queryByText("Sample")).toBeNull();
     expect(screen.getByText(/^Live call/, { selector: ".eyebrow" })).toBeTruthy();
   });
 

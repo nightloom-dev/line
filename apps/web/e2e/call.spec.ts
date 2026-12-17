@@ -10,7 +10,7 @@ test("mission → call → counter → better offer → accept → summary", asy
   await expect(page.getByRole("list", { name: "Menu path" })).toContainText("pressed 2 — billing");
   await page.getByRole("button", { name: "Counter $50" }).click({ timeout: 15_000 });
   await expect(page.getByText("You tapped: counter 50")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Call status" })).toContainText("Sample, nothing dialed"); // still in view
+  await expect(page.getByRole("region", { name: "Call status" })).toContainText("Sample"); // still in view
 
   await page.getByRole("button", { name: "Accept $50" }).click({ timeout: 15_000 });
 

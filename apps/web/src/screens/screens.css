@@ -153,7 +153,7 @@
   gap: 10px 16px;
   margin: 28px 0 40px;
   padding: 12px 14px;
-  background: color-mix(in oklch, var(--surface) 88%, transparent);
+  background: color-mix(in oklch, var(--surface) 97%, transparent);
   backdrop-filter: blur(10px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
