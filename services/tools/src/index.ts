@@ -3,7 +3,9 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import {
   EmailRequest,
+  EmailSendRequest,
   LetterRequest,
+  LetterSendRequest,
   LookupRequest,
   MissionRequest,
   ScoutPollRequest,
@@ -45,9 +47,9 @@ const routes: Record<string, (input: unknown) => Promise<unknown>> = {
   "POST /api/tools/sms": route(SmsSendRequest, sendSms),
   "GET /api/tools/sms": route(SmsPollRequest, pollSms),
   "POST /api/tools/letter/preview": route(LetterRequest, previewLetter),
-  "POST /api/tools/letter/send": route(LetterRequest, sendLetter),
+  "POST /api/tools/letter/send": route(LetterSendRequest, sendLetter),
   "POST /api/tools/email/preview": route(EmailRequest, previewEmail),
-  "POST /api/tools/email/send": route(EmailRequest, sendEmail),
+  "POST /api/tools/email/send": route(EmailSendRequest, sendEmail),
 };
 
 const httpStatus: Record<ErrorCode, number> = {

@@ -139,7 +139,12 @@ export const ScoutResponse = z.object({ calls: z.array(ScoutCall) });
 export type ScoutResponse = z.infer<typeof ScoutResponse>;
 
 // POST /api/tools/sms sends; GET /api/tools/sms?with=<phone> polls the conversation with that number.
-export const SmsSendRequest = z.object({ to: Phone, text: text(1600) });
+/**
+ * A billed send carries a request id: new for each send, the same when repeating one that got no answer.
+ * The repeat then gets the first send back instead of sending (and paying) again.
+ */
+const SendId = z.uuid();
+export const SmsSendRequest = z.object({ requestId: SendId, to: Phone, text: text(1600) });
 export type SmsSendRequest = z.infer<typeof SmsSendRequest>;
 export const SmsPollRequest = z.object({ with: Phone });
 export type SmsPollRequest = z.infer<typeof SmsPollRequest>;
@@ -157,7 +162,7 @@ export type SmsSendResponse = z.infer<typeof SmsSendResponse>;
 export const SmsPollResponse = z.object({ messages: z.array(SmsMessage), receipt: Receipt });
 export type SmsPollResponse = z.infer<typeof SmsPollResponse>;
 
-// POST /api/tools/letter/preview and POST /api/tools/letter/send take the same body.
+// POST /api/tools/letter/preview takes the letter; POST /api/tools/letter/send the same letter and a request id.
 export const Address = z.object({
   name: text(40),
   line1: text(64),
@@ -169,6 +174,8 @@ export const Address = z.object({
 export type Address = z.infer<typeof Address>;
 export const LetterRequest = z.object({ to: Address, from: Address, html: text(50_000) });
 export type LetterRequest = z.infer<typeof LetterRequest>;
+export const LetterSendRequest = LetterRequest.extend({ requestId: SendId });
+export type LetterSendRequest = z.infer<typeof LetterSendRequest>;
 export const LetterPreviewResponse = z.object({
   proofUrl: z.string(),
   pages: z.number().optional(),
@@ -184,9 +191,11 @@ export const LetterSendResponse = z.object({
 });
 export type LetterSendResponse = z.infer<typeof LetterSendResponse>;
 
-// POST /api/tools/email/preview and POST /api/tools/email/send take the same body.
+// POST /api/tools/email/preview takes the email; POST /api/tools/email/send the same email and a request id.
 export const EmailRequest = z.object({ to: z.email(), subject: text(200), text: text(20_000) });
 export type EmailRequest = z.infer<typeof EmailRequest>;
+export const EmailSendRequest = EmailRequest.extend({ requestId: SendId });
+export type EmailSendRequest = z.infer<typeof EmailSendRequest>;
 /** Exactly what send would send; no external data, so no receipt. */
 export const EmailPreviewResponse = z.object({ from: z.string(), to: z.string(), subject: z.string(), text: z.string() });
 export type EmailPreviewResponse = z.infer<typeof EmailPreviewResponse>;

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { EmailRequest, LetterRequest, MissionResponse, Receipt, RunId, ScoutRequest, SmsPollRequest } from "../src/index";
+import {
+  EmailRequest,
+  EmailSendRequest,
+  LetterRequest,
+  LetterSendRequest,
+  MissionResponse,
+  Receipt,
+  RunId,
+  ScoutRequest,
+  SmsPollRequest,
+  SmsSendRequest,
+} from "../src/index";
 
 const requestId = "3f0c2b9e-8f1a-4c4e-9a57-2d1b6c0e7a11";
 const targets = (n: number) => Array.from({ length: n }, (_, i) => ({ placeId: `ChIJexample000${i}` }));
@@ -27,6 +38,20 @@ describe("validators", () => {
     expect(LetterRequest.safeParse({ to: address, from: address, html: "<p>Hi</p>" }).success).toBe(true);
     expect(LetterRequest.safeParse({ to: { ...address, state: "Texas" }, from: address, html: "<p>Hi</p>" }).success).toBe(false);
     expect(EmailRequest.safeParse({ to: "not an email", subject: "s", text: "t" }).success).toBe(false);
+  });
+
+  it("need a request id on every billed send", () => {
+    const address = { name: "Sam", line1: "1 Main St", city: "Austin", state: "TX", zip: "78701" };
+    const letter = { to: address, from: address, html: "<p>Hi</p>" };
+    const email = { to: "billing@example.com", subject: "s", text: "t" };
+    const sms = { to: "+15125550100", text: "Hi" };
+    expect(LetterSendRequest.safeParse({ ...letter, requestId }).success).toBe(true);
+    expect(EmailSendRequest.safeParse({ ...email, requestId }).success).toBe(true);
+    expect(SmsSendRequest.safeParse({ ...sms, requestId }).success).toBe(true);
+    for (const [schema, body] of [[LetterSendRequest, letter], [EmailSendRequest, email], [SmsSendRequest, sms]] as const) {
+      expect(schema.safeParse(body).success).toBe(false);
+      expect(schema.safeParse({ ...body, requestId: "retry-1" }).success).toBe(false);
+    }
   });
 });
 

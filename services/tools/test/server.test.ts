@@ -40,6 +40,9 @@ async function api(path: string, body?: unknown) {
 }
 
 const runFor = (requests: MonidRequest[], endpoint: string) => requests.find((r) => r.body?.endpoint === endpoint)?.body;
+const keysFor = (requests: MonidRequest[], endpoint: string) =>
+  requests.filter((r) => r.body?.endpoint === endpoint).map((r) => r.headers.get("idempotency-key"));
+const requestId = "6c1e0f7a-2b9d-4e3a-8f51-0d7c9b2a4e16";
 const letter = {
   to: { name: "Example ISP Billing", line1: "1 Example Plaza", city: "Philadelphia", state: "PA", zip: "19103" },
   from: { name: "Sam Doe", line1: "100 Congress Ave", city: "Austin", state: "TX", zip: "78701" },
@@ -272,9 +275,17 @@ describe("scout", () => {
 describe("sms", () => {
   it("sends from our number", async () => {
     const requests = fakeMonid();
-    const { json } = await api("/api/tools/sms", { to: "+15125550100", text: "Do you have 4 tyres?" });
+    const { json } = await api("/api/tools/sms", { requestId, to: "+15125550100", text: "Do you have 4 tyres?" });
     expect(SmsSendResponse.parse(json)).toMatchObject({ message: { id: "msg_out_1", direction: "out", status: "sent" }, receipt: { costUsd: 0.02 } });
     expect(runFor(requests, "/send-messages").input.body).toEqual({ fromNumberId: "num_example", toNumber: "+15125550100", body: "Do you have 4 tyres?" });
+    expect(keysFor(requests, "/send-messages")).toEqual([`sms:${requestId}`]);
+  });
+
+  it("needs a request id to send", async () => {
+    const requests = fakeMonid();
+    const { status } = await api("/api/tools/sms", { to: "+15125550100", text: "Do you have 4 tyres?" });
+    expect(status).toBe(400);
+    expect(requests).toHaveLength(0);
   });
 
   it("polls only the conversation with that number, oldest first", async () => {
@@ -297,12 +308,52 @@ describe("letter", () => {
   });
 
   it("sends, scheduled inside Lob's cancellation window", async () => {
-    fakeMonid();
-    const { json } = await api("/api/tools/letter/send", letter);
+    const requests = fakeMonid();
+    const { json } = await api("/api/tools/letter/send", { ...letter, requestId });
     expect(LetterSendResponse.parse(json)).toEqual({
       letterId: "01JH7Q2KX9MDF4ZB1N8RW3TCVP",
       status: "scheduled",
       receipt: { source: "Letter (Lob)", tool: "lob /letters/send", costUsd: 0.834, estimated: true },
+    });
+    expect(runFor(requests, "/letters/send").input.body).not.toHaveProperty("requestId"); // ours, not Lob's
+  });
+
+  describe("no double mailing", () => {
+    it("sends one idempotency key per request, so a repeat gets the same letter", async () => {
+      const requests = fakeMonid();
+      const first = LetterSendResponse.parse((await api("/api/tools/letter/send", { ...letter, requestId })).json);
+      const again = LetterSendResponse.parse((await api("/api/tools/letter/send", { ...letter, requestId })).json);
+      expect(keysFor(requests, "/letters/send")).toEqual([`letter:${requestId}`, `letter:${requestId}`]);
+      expect(again.letterId).toBe(first.letterId); // Monid answers a repeat with the same run
+    });
+
+    it("asks to repeat while the first send is still starting", async () => {
+      fakeMonid((r) =>
+        r.body?.endpoint === "/letters/send"
+          ? { status: 409, body: { code: 409, message: "Idempotency key in use", errorCode: "IDEMPOTENCY_KEY_IN_USE" } }
+          : documented(r),
+      );
+      const { status, json } = await api("/api/tools/letter/send", { ...letter, requestId });
+      expect(status).toBe(429);
+      expect(ErrorBody.parse(json).error).toMatchObject({ code: "rate_limited", retryAfterSec: 1 });
+    });
+
+    it("refuses a request id reused for a different letter", async () => {
+      fakeMonid((r) =>
+        r.body?.endpoint === "/letters/send"
+          ? { status: 422, body: { code: 422, message: "Idempotency key reused", errorCode: "IDEMPOTENCY_KEY_REUSED" } }
+          : documented(r),
+      );
+      const { status, json } = await api("/api/tools/letter/send", { ...letter, html: "<p>Another letter</p>", requestId });
+      expect(status).toBe(400);
+      expect(ErrorBody.parse(json).error.code).toBe("bad_request");
+    });
+
+    it("needs a request id to send, not to preview", async () => {
+      const requests = fakeMonid();
+      expect((await api("/api/tools/letter/send", letter)).status).toBe(400);
+      expect(requests).toHaveLength(0);
+      expect((await api("/api/tools/letter/preview", letter)).status).toBe(200);
     });
   });
 
@@ -324,9 +375,10 @@ describe("email", () => {
 
   it("sends and returns the message id with a receipt", async () => {
     const requests = fakeMonid();
-    const { json } = await api("/api/tools/email/send", email);
+    const { json } = await api("/api/tools/email/send", { ...email, requestId });
     expect(EmailSendResponse.parse(json)).toMatchObject({ messageId: "<example@agentmail.to>", receipt: { costUsd: 0.001 } });
     expect(runFor(requests, "/send-messages").input.body).toEqual({ inboxId: "line@agentmail.to", to: ["billing@example.com"], subject: email.subject, text: email.text });
+    expect(keysFor(requests, "/send-messages")).toEqual([`email:${requestId}`]);
   });
 });
 

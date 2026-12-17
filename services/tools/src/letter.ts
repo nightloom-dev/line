@@ -1,5 +1,5 @@
 // Follow-up letters through Lob: a free PDF proof first, then the paid send with the same body.
-import type { Address, LetterPreviewResponse, LetterRequest, LetterSendResponse } from "@line/tools-api";
+import type { Address, LetterPreviewResponse, LetterRequest, LetterSendRequest, LetterSendResponse } from "@line/tools-api";
 import { runTool, ToolsError } from "./monid.ts";
 
 const source = "Letter (Lob)";
@@ -25,7 +25,14 @@ export async function previewLetter(request: LetterRequest): Promise<LetterPrevi
 }
 
 /** Lob keeps the run RUNNING through its 4-hour cancellation window; stopping the run cancels the letter. */
-export async function sendLetter(request: LetterRequest): Promise<LetterSendResponse> {
-  const run = await runTool({ provider: "lob", endpoint: "/letters/send", source, maxCost: 2, input: { body: lobLetter(request) } });
+export async function sendLetter({ requestId, ...letter }: LetterSendRequest): Promise<LetterSendResponse> {
+  const run = await runTool({
+    provider: "lob",
+    endpoint: "/letters/send",
+    source,
+    maxCost: 2,
+    idempotencyKey: `letter:${requestId}`, // a repeated send gets the first letter back, not a second letter
+    input: { body: lobLetter(letter) },
+  });
   return { letterId: run.runId, status: run.status === "COMPLETED" ? "mailed" : "scheduled", receipt: run.receipt };
 }

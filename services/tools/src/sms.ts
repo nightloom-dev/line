@@ -5,12 +5,13 @@ import { listOf, runTool } from "./monid.ts";
 
 const source = "AgentLine SMS";
 
-export async function sendSms({ to, text }: SmsSendRequest): Promise<SmsSendResponse> {
+export async function sendSms({ requestId, to, text }: SmsSendRequest): Promise<SmsSendResponse> {
   const run = await runTool({
     provider: "agentline",
     endpoint: "/send-messages",
     source,
     maxCost: 0.05,
+    idempotencyKey: `sms:${requestId}`, // a repeated send gets the first text back, not a second text
     input: { body: { fromNumberId: await ownNumber(), toNumber: to, body: text } },
   });
   return { message: toMessage((run.output ?? {}) as Record<string, unknown>), receipt: run.receipt };
