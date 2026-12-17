@@ -39,4 +39,11 @@ Details: [docs/SPEC.md](docs/SPEC.md). Who builds what: [docs/TASKS.md](docs/TAS
 
 ## Status
 
-Early design. Nothing to run yet.
+Early build. The web app shows the card library: each card rendered from sample OpenUI Lang, with the taps it sends.
+
+```
+npm install
+npm run dev -w @line/web   # http://localhost:5281
+npm run check              # typecheck, unit tests, dependency rules
+npm run e2e                # Playwright
+```
