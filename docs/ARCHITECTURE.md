@@ -9,9 +9,10 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
   src/main.tsx, main.css            entry, colours and base styles
   src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Card (renders
                                      OpenUI Lang, emits taps), Gallery (dev page with every card),
-                                     contract.ts (card schemas and Tap; moves to packages/contract)
+                                     contract.ts (call events and card schemas; moves to packages/contract)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice
-  src/call/                          call socket client; replays contract sample logs offline
+  src/call/                          client.ts: call socket client; replays contract sample logs offline;
+                                     samples/ (sample logs until packages/contract ships them)
   src/tools/                         client for the tools API
 services/call/             naezo     process 1: Twilio call, Media Streams, call state machine, DTMF, join,
                                      web socket for the live call; hosts speech, brain, practice
