@@ -14,7 +14,8 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      → Summary), screens.css
   src/call/                          client.ts: call socket client; replays contract sample logs offline;
                                      samples/ (sample logs until packages/contract ships them)
-  src/tools/                         client for the tools API
+  src/tools/                         client.ts: client for the tools API; demo.ts: made-up data, labelled as
+                                     demo, that stands in when the tools service is not running (development)
 services/call/             naezo     process 1: Twilio call, Media Streams, call state machine, DTMF, join,
                                      web socket for the live call; hosts speech, brain, practice
 services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
