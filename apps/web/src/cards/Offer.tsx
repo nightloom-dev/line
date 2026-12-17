@@ -23,11 +23,11 @@ export const Offer = defineComponent({
         </p>
         <ul className="offer-terms">
           {p.term && <li>{p.term}</li>}
-          {p.contract !== undefined && (
+          {p.contract != null && (
             <li data-tone={p.contract ? "warn" : "ok"}>{p.contract ? "Contract" : "No contract"}</li>
           )}
-          <li data-tone={p.afterPromo === undefined ? "warn" : undefined}>
-            {p.afterPromo === undefined ? "After promo: unknown" : `Then ${usd(p.afterPromo)}/mo`}
+          <li data-tone={p.afterPromo == null ? "warn" : undefined}>
+            {p.afterPromo == null ? "After promo: unknown" : `Then ${usd(p.afterPromo)}/mo`}
           </li>
         </ul>
         {p.leverage && <blockquote className="offer-leverage">{p.leverage}</blockquote>}

@@ -36,6 +36,12 @@ describe("cards render from OpenUI Lang and emit contract taps", () => {
     ]);
   });
 
+  it("Offer with skipped optional arguments (null) renders without contract or after-promo price", async () => {
+    render(<Card cardId="offer-n" openui={`root = Offer("Basic 100", 40, "12 months", null, null, [35])`} onTap={vi.fn()} />);
+    expect(await screen.findByText("After promo: unknown")).toBeTruthy();
+    expect(screen.queryByText("No contract")).toBeNull();
+  });
+
   it("InfoRequest sends the masked value once and keeps nothing", async () => {
     const onTap = renderCard("info-1");
     const input = (await screen.findByLabelText("Account PIN")) as HTMLInputElement;
