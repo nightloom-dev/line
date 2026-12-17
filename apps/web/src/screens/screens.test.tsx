@@ -217,10 +217,10 @@ describe("Bills", () => {
     fireEvent.change(form.getByLabelText("Provider"), { target: { value: "Brightwave Internet" } });
     fireEvent.change(form.getByLabelText("Monthly price, $"), { target: { value: "89" } });
     fireEvent.change(form.getByLabelText("Promo ends"), { target: { value: ymd(-3) } });
-    fireEvent.change(form.getByLabelText(/phone/), { target: { value: "555-0147" } });
+    fireEvent.change(form.getByLabelText("Phone (optional)"), { target: { value: "555-0147" } });
     fireEvent.click(form.getByRole("button", { name: "Add bill" }));
     expect(form.getByRole("alert").textContent).toMatch(/^Phone: use a US or Canadian number/);
-    fireEvent.change(form.getByLabelText(/phone/), { target: { value: "(212) 555-0147" } });
+    fireEvent.change(form.getByLabelText("Phone (optional)"), { target: { value: "(212) 555-0147" } });
     fireEvent.click(form.getByRole("button", { name: "Add bill" }));
     expect(form.queryByRole("alert")).toBeNull();
 

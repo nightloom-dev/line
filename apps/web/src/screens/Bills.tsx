@@ -161,7 +161,7 @@ export function Bills({ onRenegotiate, onBack }: Props) {
               </label>
             </div>
             <label className="form-field">
-              Provider's phone (optional)
+              Phone (optional)
               <input className="field" type="tel" placeholder="(212) 555-0147" {...field("phone")} />
             </label>
             {error && (
