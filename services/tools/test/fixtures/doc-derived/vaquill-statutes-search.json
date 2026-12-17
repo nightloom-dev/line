@@ -1,0 +1,25 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output fields: https://www.vaquill.ai/docs/api-reference/us-statutes/search-us-statutes-constitutions-court-rules-and-executive-actions. Replace with test/fixtures/live/vaquill-statutes-search.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVD",
+  "provider": "vaquill",
+  "endpoint": "/us/statutes/search",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 40000, "unit": "MICRO_DOLLAR" } },
+  "output": {
+    "results": [
+      {
+        "actId": "TX_BC_S17_46",
+        "citation": "Tex. Bus. & Com. Code § 17.46",
+        "title": "Deceptive Trade Practices Unlawful",
+        "excerpt": "False, misleading, or deceptive acts or practices in the conduct of any trade or commerce are hereby declared unlawful.",
+        "relevanceScore": 0.88,
+        "sourceUrl": "https://statutes.capitol.texas.gov/Docs/BC/htm/BC.17.htm#17.46"
+      }
+    ],
+    "count": 1,
+    "total": 1,
+    "offset": 0,
+    "hasMore": false
+  }
+}

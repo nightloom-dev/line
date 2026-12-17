@@ -1,0 +1,10 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/lob/endpoints/letters/preview (status, PDF proof URL, thumbnails, pages, sheets); the proof URL field name 'url' follows Lob's letter object (https://docs.lob.com/#tag/Letters). Replace with test/fixtures/live/lob-letters-preview.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVN",
+  "provider": "lob",
+  "endpoint": "/letters/preview",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 0, "unit": "MICRO_DOLLAR" } },
+  "output": { "status": "rendered", "url": "https://lob-assets.example/ltr_example.pdf", "thumbnails": [], "pages": 1, "sheets": 1 }
+}
