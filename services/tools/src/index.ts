@@ -8,6 +8,7 @@ import {
   MissionRequest,
   ScoutPollRequest,
   ScoutRequest,
+  ScoutStopRequest,
   SmsPollRequest,
   SmsSendRequest,
   type ErrorCode,
@@ -17,7 +18,7 @@ import { previewLetter, sendLetter } from "./letter.ts";
 import { mission } from "./leverage.ts";
 import { lookup } from "./lookup.ts";
 import { toApiError, ToolsError } from "./monid.ts";
-import { pollScout, startScout } from "./scout.ts";
+import { pollScout, startScout, stopScout } from "./scout.ts";
 import { pollSms, sendSms } from "./sms.ts";
 
 const maxBodyBytes = 200_000;
@@ -40,6 +41,7 @@ const routes: Record<string, (input: unknown) => Promise<unknown>> = {
   "POST /api/tools/mission": route(MissionRequest, mission),
   "POST /api/tools/scout": route(ScoutRequest, startScout),
   "GET /api/tools/scout": route(ScoutPollRequest, pollScout),
+  "POST /api/tools/scout/stop": route(ScoutStopRequest, stopScout),
   "POST /api/tools/sms": route(SmsSendRequest, sendSms),
   "GET /api/tools/sms": route(SmsPollRequest, pollSms),
   "POST /api/tools/letter/preview": route(LetterRequest, previewLetter),

@@ -24,9 +24,14 @@ const fixtureByTool: Record<string, string> = {
   "lob /letters/send": "lob-letters-send-accepted",
 };
 
-/** What Monid would answer per the docs: 202 for runs still RUNNING, the finished call for GET /v1/runs/{id}. */
+/**
+ * What Monid would answer per the docs: 202 for runs still RUNNING, the finished call for GET /v1/runs/{id},
+ * 202 STOPPING for POST /v1/runs/{id}/stop (RunStopAccepted).
+ */
 export function documented(request: MonidRequest): MonidReply {
   if (request.method === "GET") return { body: fixture("agentline-place-calls-done") };
+  const stop = request.path.match(/^\/v1\/runs\/([^/]+)\/stop$/);
+  if (stop) return { status: 202, body: { runId: stop[1], status: "STOPPING", message: "Stop requested" } };
   const name = fixtureByTool[`${request.body.provider} ${request.body.endpoint}`];
   if (!name) return { status: 404, body: { code: 404, message: "Endpoint not found for provider", errorCode: "NOT_FOUND" } };
   const body = fixture(name);

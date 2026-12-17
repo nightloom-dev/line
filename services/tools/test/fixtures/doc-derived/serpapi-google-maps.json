@@ -26,6 +26,16 @@
         "place_id": "ChIJexample0002",
         "address": "1 Example Rd, London",
         "phone": "+44 20 7946 0958"
+      },
+      {
+        "position": 3,
+        "title": "Example Tyre Centre",
+        "place_id": "ChIJexample0003",
+        "rating": 4.2,
+        "reviews": 133,
+        "type": "Tire shop",
+        "address": "200 Congress Ave, Austin, TX 78701",
+        "phone": "(512) 555-0101"
       }
     ]
   }
