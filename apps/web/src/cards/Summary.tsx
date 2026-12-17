@@ -1,10 +1,37 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { BellRing, CircleCheck, FileText, Mail } from "lucide-react";
 import { SummaryProps } from "./contract";
+import { usd } from "./Offer";
 import { useTap } from "./tap";
 
 export const day = (iso: string) =>
   new Date(`${iso}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/** Saved per month and per year, to the cent; 0 when the price did not drop. */
+export const savingOf = (before: number, after: number) => {
+  const month = before > after ? Math.round((before - after) * 100) / 100 : 0;
+  return { month, year: Math.round(month * 1200) / 100 };
+};
+
+/** The savings figure and bar: the whole bar is the old price, the accent part is what is saved. */
+export function Savings({ before, after }: { before: number; after: number }) {
+  const saved = savingOf(before, after);
+  return (
+    <div className="savings">
+      <p className="savings-figure">
+        {usd(saved.month)}
+        <span>/mo saved · {usd(saved.year)} a year</span>
+      </p>
+      <div className="savings-bar" role="img" aria-label={`Was ${usd(before)}/mo, now ${usd(after)}/mo`}>
+        <span style={{ width: `${(after / before) * 100}%` }} />
+      </div>
+      <p className="savings-legend">
+        <span>Now {usd(after)}/mo</span>
+        <span>Was {usd(before)}/mo</span>
+      </p>
+    </div>
+  );
+}
 
 export const Summary = defineComponent({
   name: "Summary",
@@ -13,28 +40,14 @@ export const Summary = defineComponent({
   component: ({ props: p }) => {
     const { tap, disabled } = useTap();
     // `!= null`: the model may write null for an optional argument it skips.
-    const saved = p.before != null && p.after != null && p.before > p.after ? p.before - p.after : 0;
+    const saved = p.before != null && p.after != null && p.before > p.after;
     return (
       <article className="card" data-kind="summary">
         <header className="card-head">
           <CircleCheck aria-hidden size={16} /> Outcome
         </header>
         <p className="card-title">{p.outcome}</p>
-        {saved > 0 && (
-          <div className="savings">
-            <p className="savings-figure">
-              ${saved}
-              <span>/mo saved · ${saved * 12} a year</span>
-            </p>
-            <div className="savings-bar" role="img" aria-label={`Was $${p.before}/mo, now $${p.after}/mo`}>
-              <span style={{ width: `${(p.after! / p.before!) * 100}%` }} />
-            </div>
-            <p className="savings-legend">
-              <span>Now ${p.after}/mo</span>
-              <span>Was ${p.before}/mo</span>
-            </p>
-          </div>
-        )}
+        {saved && <Savings before={p.before!} after={p.after!} />}
         <dl className="summary-facts">
           {p.confirmation != null && (
             <div>

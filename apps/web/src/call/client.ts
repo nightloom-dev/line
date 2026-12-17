@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ServerEvent, type ClientEvent } from "../cards/contract";
 import internetBill from "./samples/internet-bill.jsonl?raw";
+import practiceInternetBill from "./samples/practice-internet-bill.jsonl?raw";
 import stockCheck from "./samples/stock-check.jsonl?raw";
 
 /**
@@ -9,6 +10,8 @@ import stockCheck from "./samples/stock-check.jsonl?raw";
  */
 export const sampleLogs = { "internet-bill": internetBill, "stock-check": stockCheck };
 export type SampleName = keyof typeof sampleLogs;
+/** A recorded practice: an AI operator with a hidden floor ($55) on an $89 internet bill, three taps to it. */
+export const practiceLog = practiceInternetBill;
 
 /** A live call or a replay; the screens cannot tell them apart. */
 export type Call = { send: (event: ClientEvent) => void; close: () => void };

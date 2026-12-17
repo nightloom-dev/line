@@ -16,9 +16,12 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      TextThread (Text mode: SMS thread, offers as cards), FollowUp (email or
                                      letter from the Summary: preview, then send); Bills (the board: add, edit,
                                      remove, by promo end), billStore.ts (bills in localStorage under a
-                                     versioned key, checked on read; days left; the Mission for a bill)
+                                     versioned key, checked on read; days left; the Mission for a bill);
+                                     Practice (the live-call screen against an AI operator, the result card,
+                                     the share link and the read-only shared result)
   src/call/                          client.ts: call socket client; replays contract sample logs offline;
-                                     samples/ (sample logs until packages/contract ships them)
+                                     samples/ (sample logs and a recorded practice until packages/contract
+                                     ships them)
   src/tools/                         client.ts: the one client for the tools API (unreachable vs. an error, the
                                      demo fallback, when a billed request repeats its request id); demo.ts:
                                      made-up data, labelled as demo, that stands in when the tools service is
@@ -69,7 +72,7 @@ browser ── /ws/call/:id ────► services/call  ◄── /twilio/med
 - **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards. Until the brain takes texts, a fixed rule in `TextThread` turns a monthly price into an Offer card; other texts stay plain messages. A tap or a quick reply only drafts the text; only Send sends it, with a request id (one text per send, even when repeated).
 - **Follow-up:** Summary → `/api/tools/email/preview` or `/letter/preview` → the user edits and approves → `/email/send` or `/letter/send` with a request id (a letter asks a second time) → receipt. In development without the tools service the preview is the labelled demo and sending is off.
 - **Bills:** Mission → Bills (or `#bills`) ⇄ localStorage, nothing on a server → Renegotiate → the Mission built for that bill → the usual call → its Summary saves the new price and promo end back to the bill.
-- **Practice:** web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen.
+- **Practice:** Mission "Practice first" (or `#practice`) → web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen. Until N6 lands, the web replays the recorded practice log instead. The result card's share link, `/#practice-result?from=89&to=55&moves=3`, holds only the result; opening it shows the card read-only with "Try it yourself".
 
 ## Stack
 

@@ -1,0 +1,25 @@
+{"type":"state","state":"dialing","at":0}
+{"type":"state","state":"human","at":1500}
+{"type":"utterance","speaker":"agent","text":"Thanks for calling, this is Jordan","final":false,"at":2000}
+{"type":"utterance","speaker":"agent","text":"Thanks for calling, this is Jordan on the retention team. How can I help today?","final":true,"at":3200}
+{"type":"fact","id":"agent","text":"Jordan, AI operator","at":3300}
+{"type":"utterance","speaker":"line","text":"Hi Jordan, this is an AI assistant calling on behalf of Alex Rivera. This call may be recorded. Alex would like to lower the monthly bill on this account.","final":true,"at":4800}
+{"type":"utterance","speaker":"agent","text":"I see Internet 500 at eighty-nine dollars a month, and the promo ended last month. The best I can do is seventy-five a month for twelve months, no contract.","final":true,"at":11000}
+{"type":"fact","id":"plan","text":"Internet 500 at $89/mo, promo ended","at":11400}
+{"type":"card","id":"offer-1","openui":"root = Offer(\"Internet 500\", 75, \"12 months\", false, 89, [55, 60], \"Cascade Fiber sells 500 Mbps for $45/mo at this address\")","at":12000}
+{"type":"tap","cardId":"offer-1","action":"counter","value":55,"at":17000}
+{"type":"utterance","speaker":"line","text":"Could you do fifty-five dollars a month?","final":true,"at":17600}
+{"type":"utterance","speaker":"agent","text":"Fifty-five is a stretch. I can go to sixty-five a month for twelve months, no contract.","final":true,"at":23000}
+{"type":"card","id":"offer-2","openui":"root = Offer(\"Internet 500\", 65, \"12 months\", false, 89, [55], \"Cascade Fiber sells 500 Mbps for $45/mo at this address\")","at":24000}
+{"type":"tap","cardId":"offer-2","action":"leverage","at":29000}
+{"type":"utterance","speaker":"line","text":"Cascade Fiber sells 500 megabits for forty-five dollars a month at this address. Can you get closer to that?","final":true,"at":29700}
+{"type":"utterance","speaker":"agent","text":"Let me check what I can do","final":false,"at":33000}
+{"type":"utterance","speaker":"agent","text":"Let me check what I can do. Okay, fifty-five dollars a month for twelve months, no contract. That is as low as I can go.","final":true,"at":38000}
+{"type":"fact","id":"floor","text":"Lowest offer: $55/mo for 12 months, no contract","at":38400}
+{"type":"card","id":"offer-3","openui":"root = Offer(\"Internet 500, retention rate\", 55, \"12 months\", false, 89)","at":39000}
+{"type":"tap","cardId":"offer-3","action":"accept","at":44000}
+{"type":"utterance","speaker":"line","text":"That works. Please apply it.","final":true,"at":44600}
+{"type":"utterance","speaker":"agent","text":"Done: fifty-five dollars a month from the next bill, then eighty-nine after twelve months.","final":true,"at":49000}
+{"type":"fact","id":"price","text":"New price $55/mo for 12 months, then $89/mo","at":49400}
+{"type":"state","state":"ended","at":51000}
+{"type":"summary","openui":"root = Summary(\"Practice: Internet 500 down to $55/mo for 12 months, no contract\", \"Jordan, AI operator\", null, 89, 55)","at":52000}

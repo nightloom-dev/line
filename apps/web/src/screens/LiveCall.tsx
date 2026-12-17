@@ -1,4 +1,4 @@
-import { ArrowLeft, FlaskConical, Hand, Hourglass, Mic, PhoneOff, UserRound } from "lucide-react";
+import { ArrowLeft, Dumbbell, FlaskConical, Hand, Hourglass, Mic, PhoneOff, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ofType, type EventOf } from "../call/client";
 import { Card } from "../cards/Card";
@@ -36,6 +36,15 @@ export const SampleNote = () => (
   </p>
 );
 
+/** On every practice screen: a rehearsal against an AI operator, never a real call. */
+export const PracticeNote = () => (
+  <p className="demo-note" role="note">
+    <Dumbbell aria-hidden size={16} />
+    Practice · AI operator, no phone. A rehearsal: nothing is dialed, and the operator keeps its lowest price
+    hidden. For now a recorded operator plays.
+  </p>
+);
+
 const states = { dialing: "Dialing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
 const headlines = { dialing: "dialing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
 
@@ -46,11 +55,13 @@ type Props = {
   target?: number;
   /** A sample log plays, not a real call: the screen says so. */
   sample?: boolean;
+  /** A practice against an AI operator: the screen says so, instead of sample or live. */
+  practice?: boolean;
   onExit: () => void;
 };
 
 /** The call as a line: what was said, and the cards hanging off it. The newest card is the one to tap. */
-export function LiveCall({ events, send, business, target, sample, onExit }: Props) {
+export function LiveCall({ events, send, business, target, sample, practice, onExit }: Props) {
   const [tapped, setTapped] = useState<Record<string, string>>({}); // card id → what the user tapped
   const [joined, setJoined] = useState(false);
   const [hinted, setHinted] = useState<string>();
@@ -106,23 +117,29 @@ export function LiveCall({ events, send, business, target, sample, onExit }: Pro
     <main className="screen call">
       <header className="screen-head">
         <p className="eyebrow">
-          {sample ? "Sample call" : "Live call"}
+          {practice ? "Practice · AI operator, no phone" : sample ? "Sample call" : "Live call"}
           {target !== undefined && ` · target $${target}/mo`}
         </p>
         <h1>
           {business}, <em>{status === "human" ? `with ${who}.` : headlines[status]}</em>
         </h1>
       </header>
-      {sample && <SampleNote />}
+      {practice ? <PracticeNote /> : sample && <SampleNote />}
 
       <section className="call-bar" aria-label="Call status">
         <span className="call-state" data-state={status}>
           {states[status]}
         </span>
-        {sample && (
-          <span className="sample-chip" title="Sample call: nothing is dialed">
-            <FlaskConical aria-hidden size={13} /> Sample
+        {practice ? (
+          <span className="sample-chip" title="Practice · AI operator, no phone">
+            <Dumbbell aria-hidden size={13} /> Practice
           </span>
+        ) : (
+          sample && (
+            <span className="sample-chip" title="Sample call: nothing is dialed">
+              <FlaskConical aria-hidden size={13} /> Sample
+            </span>
+          )
         )}
         <ol className="call-path" aria-label="Menu path">
           {path.map((step, i) => (
