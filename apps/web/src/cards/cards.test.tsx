@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Card } from "./Card";
+import { Card, propsOf } from "./Card";
+import { OfferProps, SummaryProps } from "./contract";
 import { Gallery, samples } from "./Gallery";
 
 afterEach(cleanup);
@@ -121,5 +122,21 @@ describe("gallery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(within(log).getByText('{"type":"tap","cardId":"info-1","action":"send","value":"[hidden]"}')).toBeTruthy();
     expect(document.body.textContent).not.toContain("4321");
+  });
+});
+
+describe("propsOf", () => {
+  it("reads a card's props by name, leaves skipped (null) arguments out, refuses anything else", () => {
+    expect(propsOf('root = Summary("Lowered", null, null, 89.99, 55.5)', "Summary", SummaryProps)).toEqual({
+      outcome: "Lowered",
+      before: 89.99,
+      after: 55.5,
+    });
+    expect(propsOf('root = Offer("Internet 500", 55)', "Offer", OfferProps)).toEqual({ title: "Internet 500", price: 55 });
+    expect(propsOf('root = Offer("Internet 500", 55)', "Summary", SummaryProps)).toBeUndefined();
+    // The parser drops an optional argument of the wrong type, and the whole card when a required one is wrong.
+    expect(propsOf('root = Summary("Lowered", null, null, "a lot", 50)', "Summary", SummaryProps)).toEqual({ outcome: "Lowered", after: 50 });
+    expect(propsOf("root = Summary(42)", "Summary", SummaryProps)).toBeUndefined();
+    expect(propsOf("root = Summary(", "Summary", SummaryProps)).toBeUndefined();
   });
 });

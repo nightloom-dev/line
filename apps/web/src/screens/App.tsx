@@ -61,7 +61,7 @@ export function App() {
         }}
       />
     );
-  if (view.at === "call") return <CallFlow {...view} onDone={toMission} />;
+  if (view.at === "call") return <CallFlow {...view} bill={bill} onSaveBill={setBill} onDone={toMission} />;
   if (view.at === "text")
     return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
   if (view.at === "scout" && mission.scout)
@@ -88,9 +88,17 @@ export function App() {
   );
 }
 
-type CallFlowProps = { business: string; contact?: Mission["contact"]; plan: CallPlan; onDone: () => void };
+type CallFlowProps = {
+  business: string;
+  contact?: Mission["contact"];
+  plan: CallPlan;
+  /** The saved bill this call renegotiates: the Summary can write the result back to it. */
+  bill?: Bill;
+  onSaveBill: (bill: Bill) => void;
+  onDone: () => void;
+};
 
-function CallFlow({ business, contact, plan, onDone }: CallFlowProps) {
+function CallFlow({ business, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const call = useRef<Call | null>(null);
   useEffect(() => {
@@ -106,7 +114,16 @@ function CallFlow({ business, contact, plan, onDone }: CallFlowProps) {
   const send = (event: ClientEvent) => call.current?.send(event);
 
   return events.some((e) => e.type === "summary") ? (
-    <Summary events={events} business={business} sample={!live} contact={contact} demo={loadDemo} onDone={onDone} />
+    <Summary
+      events={events}
+      business={business}
+      sample={!live}
+      contact={contact}
+      demo={loadDemo}
+      bill={bill}
+      onSaveBill={onSaveBill}
+      onDone={onDone}
+    />
   ) : (
     <LiveCall events={events} send={send} business={business} target={plan.target} sample={!live} onExit={onDone} />
   );

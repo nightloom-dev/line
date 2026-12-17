@@ -1,4 +1,5 @@
-import { createLibrary, Renderer } from "@openuidev/react-lang";
+import { createLibrary, createParser, Renderer } from "@openuidev/react-lang";
+import type { z } from "zod";
 import { Choice } from "./Choice";
 import type { Tap } from "./contract";
 import { DeadEnd } from "./DeadEnd";
@@ -14,6 +15,19 @@ import "./cards.css";
 export const library = createLibrary({
   components: [Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary],
 });
+
+let parser: ReturnType<typeof createParser> | undefined;
+/**
+ * The props of a finished card program whose root is the `component` card and matches its `schema`, else
+ * undefined. For screens that act on a card's figures (a summary's prices), not only show them.
+ */
+export function propsOf<T>(openui: string, component: string, schema: z.ZodType<T>): T | undefined {
+  const root = (parser ??= createParser(library.toJSONSchema())).parse(openui).root;
+  if (root?.typeName !== component) return undefined;
+  // An argument the model skipped arrives as null; the schemas say optional.
+  const result = schema.safeParse(Object.fromEntries(Object.entries(root.props).filter(([, v]) => v != null)));
+  return result.success ? result.data : undefined;
+}
 
 type Props = {
   /** `id` of the `card` event (SPEC §4), or "summary"; taps carry it back. */

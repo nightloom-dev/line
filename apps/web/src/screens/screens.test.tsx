@@ -170,6 +170,24 @@ describe("Summary", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it("after a call for a saved bill, saves the new price and promo end back to it", async () => {
+    localStorage.clear();
+    const bill = { id: "b1", name: "Internet 500", provider: "Brightwave Internet", price: 89, promoEnds: "2026-10-31" };
+    saveBills([bill, { id: "b2", name: "Gym", provider: "Ironside", price: 35 }]);
+    const onSaveBill = vi.fn();
+    render(<Summary events={sample("internet-bill")} business="Brightwave Internet" bill={bill} onSaveBill={onSaveBill} sample onDone={() => {}} />);
+    const form = within(screen.getByRole("form", { name: "Save to your bill" }));
+    expect(form.getByText(/^Sample call: these are the sample's figures/)).toBeTruthy();
+    // From the summary: $50 a month; the reminder (Dec 14, 2027) is two weeks before the promo ends.
+    expect((form.getByLabelText("New monthly price, $") as HTMLInputElement).value).toBe("50");
+    expect((form.getByLabelText("New promo end") as HTMLInputElement).value).toBe("2027-12-28");
+    fireEvent.click(form.getByRole("button", { name: "Save to bill" }));
+    expect(form.getByRole("status").textContent).toBe("Saved: Internet 500 is now $50/mo on your bills.");
+    const saved = { ...bill, price: 50, promoEnds: "2027-12-28" };
+    expect(loadBills()).toEqual([saved, { id: "b2", name: "Gym", provider: "Ironside", price: 35 }]);
+    expect(onSaveBill).toHaveBeenCalledWith(saved);
+  });
+
   it("says plainly when the call was a sample", async () => {
     const { rerender } = render(<Summary events={sample("stock-check")} business="Riverside Cycles" sample onDone={() => {}} />);
     expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);

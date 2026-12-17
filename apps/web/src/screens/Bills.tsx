@@ -1,6 +1,7 @@
-import { ArrowLeft, Pencil, Phone, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Phone, Plus, ReceiptText, Save, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { z } from "zod";
+import type { SummaryProps } from "../cards/contract";
 import { usd } from "../cards/Offer";
 import { day } from "../cards/Summary";
 import { Bill, byPromoEnd, daysLeft, loadBills, promoStatus, saveBills } from "./billStore";
@@ -191,5 +192,73 @@ export function Bills({ onRenegotiate, onBack }: Props) {
         </aside>
       </div>
     </main>
+  );
+}
+
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T12:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+type SaveProps = {
+  bill: Bill;
+  /** What the call's summary card said. */
+  summary?: z.infer<typeof SummaryProps>;
+  /** The figures come from a sample log: the form says so. */
+  sample?: boolean;
+  onSaved: (bill: Bill) => void;
+};
+
+/** On the Summary of a call for a saved bill: the new price and promo end go back to that bill. */
+export function SaveToBill({ bill, summary, sample, onSaved }: SaveProps) {
+  // ponytail: the summary has no promo end; its reminder is "two weeks before a promo ends" (SummaryProps),
+  // so the end is guessed from it and left for the user to check. A `promoEnds` prop would make it exact.
+  const guess = summary?.remindOn && addDays(summary.remindOn, 14);
+  const [price, setPrice] = useState(String(summary?.after ?? bill.price));
+  const [promoEnds, setPromoEnds] = useState(guess ?? bill.promoEnds ?? "");
+  const [note, setNote] = useState<string>();
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = Bill.safeParse({ ...bill, price: price === "" ? NaN : Number(price), promoEnds: promoEnds || undefined });
+    if (!parsed.success) return setNote(problems(parsed.error));
+    try {
+      saveBills(loadBills().map((b) => (b.id === bill.id ? parsed.data : b)));
+    } catch {
+      return setNote(cannotSave);
+    }
+    setNote(`Saved: ${bill.name} is now ${usd(parsed.data.price)}/mo on your bills.`);
+    onSaved(parsed.data);
+  };
+
+  return (
+    <form className="card follow-form" aria-label="Save to your bill" onSubmit={save}>
+      <header className="card-head">
+        <ReceiptText aria-hidden size={16} /> Save to your bill · {bill.name}
+      </header>
+      {sample && <p className="card-note">Sample call: these are the sample's figures, not what {bill.provider} agreed.</p>}
+      <div className="bill-fields">
+        <label className="form-field">
+          New monthly price, $
+          <input className="field" required type="number" min="0" step="0.01" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+        <label className="form-field">
+          New promo end
+          <input className="field" type="date" value={promoEnds} onChange={(e) => setPromoEnds(e.target.value)} />
+        </label>
+      </div>
+      {guess && <p className="card-note">The promo end is two weeks after the reminder date: check it against what the agent said.</p>}
+      <div className="card-actions">
+        <button className="btn primary" type="submit">
+          <Save aria-hidden size={15} /> Save to bill
+        </button>
+      </div>
+      {note && (
+        <p className="card-note" role="status">
+          {note}
+        </p>
+      )}
+    </form>
   );
 }
