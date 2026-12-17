@@ -1,0 +1,25 @@
+{
+  "name": "line",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "npm run typecheck --workspaces --if-present && npm test --workspaces --if-present && npm run deps",
+    "deps": "depcruise .",
+    "e2e": "npm run e2e --workspaces --if-present"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "^18.9.1",
+    "typescript": "^6.0.3"
+  },
+  "allowScripts": {
+    "@openuidev/lang-core": false
+  }
+}
