@@ -16,6 +16,8 @@ export type Mission = {
   /** Target monthly price: the slider runs from `min` to the current plan price. */
   target?: { value: number; min: number };
   redLines: { id: string; label: string; on: boolean }[];
+  /** What Scout first looks up and asks; without it there is no scout for this mission. */
+  scout?: { query: string; near: string; question: string; onBehalfOf: string };
 };
 
 /** What the user set before the call. */
@@ -57,6 +59,12 @@ export const missions: Record<SampleName, Mission> = {
       { id: "no-bundle", label: "No TV or phone bundle", on: true },
       { id: "may-cancel", label: "Line may say I will cancel", on: false },
     ],
+    scout: {
+      query: "internet provider",
+      near: "100 Congress Ave, Austin, TX",
+      question: "What is your monthly price for 500 Mbps internet at 100 Congress Ave, and does it need a contract?",
+      onBehalfOf: "Alex Rivera",
+    },
   },
   "stock-check": {
     goal: "Find a Shimano 105 cassette, 11-34",
@@ -72,6 +80,12 @@ export const missions: Record<SampleName, Mission> = {
       { id: "no-payment", label: "No payment over the phone", on: true },
       { id: "hold-only", label: "Hold only, no order", on: true },
     ],
+    scout: {
+      query: "bike shop",
+      near: "Austin, TX",
+      question: "Do you have a Shimano 105 cassette, 11-34, in stock, and what is the price?",
+      onBehalfOf: "Alex Rivera",
+    },
   },
 };
 

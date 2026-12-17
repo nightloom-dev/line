@@ -1,9 +1,12 @@
+import type { Business, ScoutCall, ScoutResponse } from "@line/tools-api";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sampleLogs } from "../call/client";
 import type { ServerEvent } from "../cards/contract";
+import { ToolsError, Unreachable, type Tools } from "../tools/client";
 import { HOLD_PHRASE_MS, LiveCall } from "./LiveCall";
 import { Mission, missions } from "./Mission";
+import { compare, Scout, statusLabel } from "./Scout";
 import { Summary } from "./Summary";
 
 afterEach(() => {
@@ -159,5 +162,235 @@ describe("Summary", () => {
     expect(await screen.findByText(/held until 6 pm today under Alex/)).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByRole("button", { name: /Remind me/ })).toBeNull();
+  });
+});
+
+describe("Scout", () => {
+  const places: Business[] = [
+    { name: "Cascade Fiber", phone: "+15125550101", placeId: "p1", rating: 4.5 },
+    { name: "Northline Cable", phone: "+15125550102", placeId: "p2" },
+    { name: "Pinecrest Wireless", phone: "+15125550103", placeId: "p3" },
+    { name: "Overseas ISP", placeId: "p9", address: "1 Example Rd, London" }, // no US number: cannot be called
+  ];
+  const mapsReceipt = { source: "Google Maps (SerpApi)", tool: "serpapi /google/maps", costUsd: 0.015 };
+  const callReceipt = { source: "AgentLine call", tool: "agentline /place-calls", costUsd: 0.2 };
+  const id = (n: number) => `01JH7Q2KX9MDF4ZB1N8RW3TCV${n}`;
+  const said = (...lines: string[]): ScoutCall["transcript"] => [
+    { speaker: "line", text: "Hi, this is an AI assistant calling on behalf of Alex. What is your price for 500 Mbps?" },
+    ...lines.map((text) => ({ speaker: "agent" as const, text })),
+  ];
+  const scout = missions["internet-bill"].scout!;
+
+  /** Tools whose scout answers come from `polls`, one list per round; the last round repeats. */
+  function fakeTools(started: ScoutResponse, polls: ScoutCall[][] = []) {
+    let round = 0;
+    return {
+      demo: false,
+      lookup: vi.fn(async () => ({ businesses: places, receipt: mapsReceipt })),
+      startScout: vi.fn(async () => started),
+      pollScout: vi.fn(async () => ({ calls: polls[Math.min(round++, polls.length - 1)] ?? [] })),
+      stopScout: vi.fn(async (callId: string) => ({ callId, stopping: true })),
+    } satisfies Tools;
+  }
+
+  const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const flush = () => act(async () => {});
+
+  async function startCalls(tools: Tools, names: string[], props: Partial<Parameters<typeof Scout>[0]> = {}) {
+    render(<Scout goal="Lower the internet bill" scout={scout} tools={tools} pollMs={1000} onCall={() => {}} onBack={() => {}} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    await flush();
+    for (const name of names) fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(name) }));
+    fireEvent.click(screen.getByRole("button", { name: /^Call \d places?$/ }));
+    await flush();
+  }
+  const tile = (name: string) => within(screen.getByRole("list", { name: "Calls" })).getByText(name).closest("li")!;
+
+  it("looks places up and lets the user pick up to five places with a US number", async () => {
+    const tools = fakeTools({ calls: [] });
+    render(<Scout goal="g" scout={scout} tools={tools} onCall={() => {}} onBack={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    await flush();
+    expect(tools.lookup).toHaveBeenCalledWith({ query: "internet provider", near: "100 Congress Ave, Austin, TX" });
+    expect(screen.getByText("Google Maps (SerpApi)")).toBeTruthy(); // the lookup's receipt
+    expect(screen.getByText(/No US number listed/)).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /Overseas ISP/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Call 1 place" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Cascade Fiber/ }));
+    expect((screen.getByRole("button", { name: "Call 1 place" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows a tile per call from the polled statuses, and nothing finer than Monid gives", async () => {
+    vi.useFakeTimers();
+    const tools = fakeTools(
+      {
+        calls: [
+          { callId: id(1), status: "dialing", transcript: [], receipt: callReceipt },
+          { callId: id(2), status: "dialing", transcript: [], receipt: callReceipt },
+          { status: "failed", error: { code: "blocked", message: "Run cap of $0.20 reached" }, transcript: [] },
+        ],
+      },
+      [
+        [
+          { callId: id(1), status: "live", transcript: [] },
+          { callId: id(2), status: "dialing", transcript: [] },
+        ],
+        [
+          { callId: id(1), status: "done", outcome: "completed", transcript: said("It is $45 a month."), receipt: callReceipt },
+          { callId: id(2), status: "done", outcome: "no-answer", transcript: [], receipt: callReceipt },
+        ],
+      ],
+    );
+    await startCalls(tools, ["Cascade Fiber", "Northline Cable", "Pinecrest Wireless"]);
+    expect(tools.startScout).toHaveBeenCalledWith(
+      expect.objectContaining({ question: scout.question, onBehalfOf: "Alex Rivera", targets: [{ placeId: "p1" }, { placeId: "p2" }, { placeId: "p3" }] }),
+    );
+    expect(within(tile("Cascade Fiber")).getByText("Dialing")).toBeTruthy();
+    expect(within(tile("Pinecrest Wireless")).getByText("Failed")).toBeTruthy();
+    expect(within(tile("Pinecrest Wireless")).getByText("Run cap of $0.20 reached")).toBeTruthy();
+
+    await tick(1000);
+    expect(tools.pollScout).toHaveBeenLastCalledWith([id(1), id(2)]); // never the call that did not start
+    expect(within(tile("Cascade Fiber")).getByText("Live")).toBeTruthy();
+    expect(within(tile("Northline Cable")).getByText("Dialing")).toBeTruthy();
+
+    await tick(1000);
+    expect(within(tile("Cascade Fiber")).getByText("Done")).toBeTruthy();
+    expect(within(tile("Northline Cable")).getByText("No answer")).toBeTruthy();
+    await tick(5000);
+    expect(tools.pollScout).toHaveBeenCalledTimes(2); // nothing left running
+    expect(document.body.textContent).not.toMatch(/On hold|Answered/);
+  });
+
+  it("hangs up a running call through the tools API", async () => {
+    vi.useFakeTimers();
+    const tools = fakeTools({ calls: [{ callId: id(1), status: "live", transcript: [] }] }, [[{ callId: id(1), status: "failed", outcome: "stopped", transcript: [] }]]);
+    await startCalls(tools, ["Cascade Fiber"]);
+    fireEvent.click(screen.getByRole("button", { name: "Hang up Cascade Fiber" }));
+    await flush();
+    expect(tools.stopScout).toHaveBeenCalledWith(id(1));
+    expect(screen.getByText("Hanging up…")).toBeTruthy();
+    await tick(1000);
+    expect(within(tile("Cascade Fiber")).getByText("Stopped")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hang up Cascade Fiber" })).toBeNull();
+  });
+
+  it("builds the comparison table from transcripts, cheapest first, each row with its receipt; a tap calls that place", async () => {
+    vi.useFakeTimers();
+    const onCall = vi.fn();
+    const tools = fakeTools({
+      calls: [
+        { callId: id(1), status: "done", outcome: "completed", transcript: said("Northline, this is Dana.", "We can do $60 a month for 12 months, then $85.", "Ask for Dana."), receipt: callReceipt },
+        { callId: id(2), status: "done", outcome: "completed", transcript: said("Cascade Fiber.", "Fiber is $45 a month. No contract."), receipt: callReceipt },
+        { callId: id(3), status: "done", outcome: "busy", transcript: [], receipt: { ...callReceipt, costUsd: 0 } },
+      ],
+    });
+    await startCalls(tools, ["Northline Cable", "Cascade Fiber", "Pinecrest Wireless"], { onCall });
+    const table = within(screen.getByRole("region", { name: "Compare" }));
+    const rows = table.getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["Cascade Fiber", "Northline Cable", "Pinecrest Wireless"]);
+    expect(rows.map((r) => r.querySelector(".scout-price")!.textContent)).toEqual(["$45", "$60", "—"]);
+    expect(rows[1]!.textContent).toContain("We can do $60 a month for 12 months, then $85.");
+    expect(rows[1]!.textContent).toContain("Ask for Dana.");
+    expect(rows[1]!.textContent).not.toContain("this is Dana"); // how they picked up is not a note
+    expect(rows[2]!.textContent).toContain("Busy");
+    for (const row of rows) expect(within(row).getByText("AgentLine call")).toBeTruthy();
+    expect(within(rows[0]!).getByText("$0.20")).toBeTruthy();
+    expect(within(rows[2]!).getByText("free")).toBeTruthy();
+
+    fireEvent.click(table.getByRole("button", { name: "Call Northline Cable" }));
+    expect(onCall).toHaveBeenCalledTimes(1);
+    expect(onCall).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Northline Cable", phone: "+15125550102" }));
+    fireEvent.click(within(rows[0]!).getByText(/Fiber is \$45/)); // anywhere on the row
+    expect(onCall).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Cascade Fiber" }));
+  });
+
+  it("falls back to the labelled demo data when the tools service is not reachable", async () => {
+    const tools = fakeTools({ calls: [] });
+    tools.lookup.mockRejectedValue(new Unreachable("The tools service is not reachable (HTTP 502)"));
+    const demo = { ...fakeTools({ calls: [] }), demo: true };
+    demo.lookup.mockResolvedValue({ businesses: [{ name: "Demo Shop", phone: "+15125550101", placeId: "d1" }], receipt: { source: "Demo data", tool: "demo", costUsd: 0 } });
+    render(<Scout goal="g" scout={scout} tools={tools} demo={demo} onCall={() => {}} onBack={() => {}} />);
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    await flush();
+    expect(screen.getByRole("note").textContent).toMatch(/Demo data: .* made up\. No call is placed\./);
+    expect(screen.getByText("Scout · demo data")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Demo Shop/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Call 1 place" }));
+    await flush();
+    expect(demo.startScout).toHaveBeenCalled();
+    expect(tools.startScout).not.toHaveBeenCalled();
+  });
+
+  it("without demo data, an unreachable service is an error, not made-up data", async () => {
+    const tools = fakeTools({ calls: [] });
+    tools.lookup.mockRejectedValue(new Unreachable("The tools service is not reachable (HTTP 502)"));
+    render(<Scout goal="g" scout={scout} tools={tools} onCall={() => {}} onBack={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find places" }));
+    await flush();
+    expect(screen.getByRole("alert").textContent).toBe("The tools service is not reachable (HTTP 502)");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("starts once per tap, and repeats an unanswered start with the same request id", async () => {
+    const tools = fakeTools({ calls: [{ callId: id(1), status: "dialing", transcript: [] }] });
+    let release!: () => void;
+    tools.startScout
+      .mockRejectedValueOnce(new Unreachable("The tools service is not reachable"))
+      .mockRejectedValueOnce(new ToolsError({ code: "not_configured", message: "No AgentLine number in the Monid workspace" }))
+      .mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({ calls: [{ callId: id(1), status: "dialing", transcript: [] }] }))));
+    await startCalls(tools, ["Cascade Fiber"]);
+    expect(screen.getByRole("alert").textContent).toBe("The tools service is not reachable");
+    fireEvent.click(screen.getByRole("button", { name: "Call 1 place" }));
+    await flush();
+    expect(screen.getByRole("alert").textContent).toBe("No AgentLine number in the Monid workspace");
+    fireEvent.click(screen.getByRole("button", { name: "Call 1 place" }));
+    fireEvent.click(screen.getByRole("button", { name: "Call 1 place" })); // a double tap while the first is in flight
+    expect(tools.startScout).toHaveBeenCalledTimes(3);
+    const ids = tools.startScout.mock.calls.map((c) => (c as unknown as [{ requestId: string }])[0].requestId);
+    expect(ids[1]).toBe(ids[0]); // no answer: the repeat may get the calls the first placed, not new ones
+    expect(ids[2]).not.toBe(ids[1]); // answered: the next start is a new request
+    await act(async () => release());
+    expect(screen.getByRole("list", { name: "Calls" })).toBeTruthy();
+  });
+});
+
+describe("Scout comparison", () => {
+  const call = (transcript: ScoutCall["transcript"], more: Partial<ScoutCall> = {}): ScoutCall => ({ status: "done", outcome: "completed", transcript, ...more });
+
+  it("reads the first price the business said, not Line's question", () => {
+    const row = compare(
+      call([
+        { speaker: "line", text: "Is it still $50?" },
+        { speaker: "agent", text: "Hill Street Bikes." },
+        { speaker: "agent", text: "We have one at $1,092.50. Fitting is included. Anything else?" },
+      ]),
+    );
+    expect(row).toEqual({ price: 1092.5, terms: "We have one at $1,092.50. Fitting is included.", notes: "Anything else?" });
+  });
+
+  it("keeps an answer without a price, and gives the outcome as the note of a call that went nowhere", () => {
+    expect(compare(call([{ speaker: "agent", text: "Spoke and Chain." }, { speaker: "agent", text: "Not in stock right now." }]))).toEqual({
+      price: undefined,
+      terms: "Not in stock right now.",
+      notes: "",
+    });
+    expect(compare(call([], { outcome: "no-answer" })).notes).toBe("No answer");
+    expect(compare({ status: "failed", error: { code: "timeout", message: "AgentLine call took too long" }, transcript: [] }).notes).toBe(
+      "AgentLine call took too long",
+    );
+  });
+
+  it.each([
+    [{ status: "dialing" }, "Dialing"],
+    [{ status: "live" }, "Live"],
+    [{ status: "done", outcome: "completed" }, "Done"],
+    [{ status: "done" }, "Done"],
+    [{ status: "done", outcome: "no-answer" }, "No answer"],
+    [{ status: "failed", outcome: "stopped" }, "Stopped"],
+    [{ status: "failed" }, "Failed"],
+  ] as const)("labels %o as %s", (c, label) => {
+    expect(statusLabel({ transcript: [], ...c })).toBe(label);
   });
 });

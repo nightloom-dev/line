@@ -1,27 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent } from "../cards/contract";
+import { httpTools } from "../tools/client";
+import { demoTools } from "../tools/demo";
 import { LiveCall } from "./LiveCall";
 import { Mission, missions, type CallPlan } from "./Mission";
+import { Scout } from "./Scout";
 import { Summary } from "./Summary";
 import "./screens.css";
 
-// URL knobs: ?sample=stock-check picks the mission and its replay, ?speed=20 plays the replay faster,
-// ?live calls through the call service (/ws/call/:id) instead of replaying.
+// URL knobs: ?sample=stock-check picks the mission and its replay, ?speed=20 plays the replay (and the demo
+// scout calls) faster, ?live calls through the call service (/ws/call/:id) instead of replaying.
 const params = new URLSearchParams(location.search);
 const name = params.get("sample") ?? "";
 const sample: SampleName = Object.hasOwn(sampleLogs, name) ? (name as SampleName) : "internet-bill";
 const speed = Number(params.get("speed")) || 1;
 const live = params.has("live");
+// Development only: made-up scout data when the tools service is not running.
+const demo = import.meta.env.DEV ? demoTools(sample, speed) : undefined;
 
-/** Mission → Live call → Summary. */
+type View = { at: "mission" } | { at: "scout"; plan: CallPlan } | { at: "call"; plan: CallPlan; business: string };
+
+/** Mission → Live call → Summary, or Mission → Scout → Live call → Summary. */
 export function App() {
-  const [plan, setPlan] = useState<CallPlan | null>(null);
+  const [view, setView] = useState<View>({ at: "mission" });
   const mission = missions[sample];
-  return plan ? (
-    <CallFlow business={mission.business} plan={plan} onDone={() => setPlan(null)} />
-  ) : (
-    <Mission mission={mission} onCall={setPlan} />
+  const toMission = () => setView({ at: "mission" });
+
+  if (view.at === "call") return <CallFlow business={view.business} plan={view.plan} onDone={toMission} />;
+  if (view.at === "scout" && mission.scout)
+    return (
+      <Scout
+        goal={mission.goal}
+        scout={mission.scout}
+        tools={httpTools}
+        demo={demo}
+        pollMs={1500 / speed}
+        onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name })}
+        onBack={toMission}
+      />
+    );
+  return (
+    <Mission
+      mission={mission}
+      onCall={(plan) => setView({ at: "call", plan, business: mission.business })}
+      onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
+    />
   );
 }
 
@@ -31,7 +55,8 @@ function CallFlow({ business, plan, onDone }: { business: string; plan: CallPlan
   useEffect(() => {
     setEvents([]);
     const onEvent = (event: ServerEvent) => setEvents((all) => [...all, event]);
-    // ponytail: the plan (target, red lines) is not sent: SPEC §4 has no event for it yet.
+    // ponytail: the plan (target, red lines) and, from Scout, the number are not sent: SPEC §4 has no event
+    // for them yet. A replay plays the mission's sample log whatever business was picked.
     const c = (call.current = live
       ? connectCall(crypto.randomUUID(), onEvent)
       : replayCall(sampleLogs[sample], onEvent, speed));

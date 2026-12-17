@@ -11,7 +11,7 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      OpenUI Lang, emits taps), Gallery (dev page with every card),
                                      contract.ts (call events and card schemas; moves to packages/contract)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice, App (Mission → Live call
-                                     → Summary), screens.css
+                                     → Summary, or Mission → Scout → Live call), screens.css
   src/call/                          client.ts: call socket client; replays contract sample logs offline;
                                      samples/ (sample logs until packages/contract ships them)
   src/tools/                         client.ts: client for the tools API; demo.ts: made-up data, labelled as
@@ -52,13 +52,13 @@ browser ── /ws/call/:id ────► services/call  ◄── /twilio/med
    └──── /api/tools/* ────► services/tools ──► Monid (AgentLine, lookup, search, letters, email)
 ```
 
-- Two Node processes. In development Vite proxies `/ws` and `/twilio` to `services/call` and `/api/tools` to `services/tools`; in production one domain does the same routing.
+- Two Node processes. In development Vite proxies `/ws` and `/twilio` to `services/call` and `/api/tools` to `services/tools` (`TOOLS_PORT`, default 5302); in production one domain does the same routing.
 - Until the call service is live, `apps/web/src/call/` replays the sample logs from `packages/contract`, so the web never waits for telephony.
 
 ## Flows
 
 - **Steered call:** web `POST /api/tools/mission` (leverage) → user taps Call → `services/call` dials → speech turns audio into turns → brain sends a `card` event → user taps → `tap` → brain → speech says the line.
-- **Scout:** web → `/api/tools/scout` → Monid `place-calls` (up to 5) → transcripts → comparison table → tap a row starts a steered call.
+- **Scout:** web `/api/tools/lookup` (places) → `/api/tools/scout` with place ids (the tools service dials only numbers its lookup listed) → Monid `place-calls` (up to 5) → polling `/api/tools/scout?calls=` → transcripts → comparison table → tap a row starts a steered call. `/api/tools/scout/stop` hangs one call up.
 - **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards.
 - **Practice:** web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen.
 
