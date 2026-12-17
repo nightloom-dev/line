@@ -123,7 +123,7 @@ await run(
   "vaquill-statutes-search",
   "vaquill",
   "/us/statutes/search",
-  { body: { query: "early termination fee for internet service", limit: 2, excludeRepealed: true, state: ["TX", "federal"] } },
+  { body: { query: "early termination fee for internet service", limit: 2, excludeRepealed: true, state: ["tx", "federal"] } },
   0.05,
 );
 const numbers = await run("agentline-list-numbers", "agentline", "/list-numbers", {}, 0);
@@ -138,19 +138,21 @@ await run(
       from: lobAddress("Line Probe"),
       file: "<html><body><p>Line probe: a preview only, nothing is mailed.</p></body></html>",
       color: false,
+      mail_type: "usps_first_class",
     },
   },
   0,
 );
 
-const items = (output: any): any[] => (Array.isArray(output) ? output : output?.items) ?? [];
+// Bare array (/list-numbers) or the first array in an object (/list-inboxes: { count, inboxes }).
+const items = (output: any): any[] => (Array.isArray(output) ? output : Object.values(output ?? {}).find(Array.isArray)) ?? [];
 const numberId = items(numbers?.output)[0]?.externalId;
 const inboxId = items(inboxes?.output)[0]?.inboxId;
-if (numberId) await run("agentline-list-messages", "agentline", "/list-messages", { queryParams: { numberId, limit: 50 } }, 0);
+if (numberId) await run("agentline-list-messages", "agentline", "/list-messages", { body: { numberId, limit: 50 } }, 0);
 else console.log("\nNo AgentLine number in the workspace: list-messages, SMS and calls skipped");
 
 if (args["with-calls"] && numberId) {
-  await run("agentline-send-messages", "agentline", "/send-messages", { body: { fromNumberId: numberId, toNumber: args.to, body: "Line probe: a test text, no reply needed." } }, 0.05);
+  await run("agentline-send-messages", "agentline", "/send-messages", { body: { fromNumberId: numberId, to: args.to, body: "Line probe: a test text, no reply needed." } }, 0.05);
   const call = await run(
     "agentline-place-calls",
     "agentline",
@@ -158,7 +160,7 @@ if (args["with-calls"] && numberId) {
     {
       body: {
         fromNumberId: numberId,
-        toNumber: args.to,
+        to: args.to,
         greeting: "Hi, this is an AI assistant calling on behalf of Line. This call may be recorded.",
         instructions: "This is a short test call. Ask the person to say hello, thank them and end the call. Do not ask for anything else.",
       },

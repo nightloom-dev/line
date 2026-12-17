@@ -172,7 +172,9 @@ export const Address = z.object({
   zip: z.string().regex(/^\d{5}(-\d{4})?$/, "use a US ZIP code"),
 });
 export type Address = z.infer<typeof Address>;
-export const LetterRequest = z.object({ to: Address, from: Address, html: text(50_000) });
+/** Lob takes the letter as an HTML string of at most 10,000 characters. */
+const LetterHtml = z.string().trim().min(1).max(10_000, "Lob takes at most 10,000 characters of letter HTML");
+export const LetterRequest = z.object({ to: Address, from: Address, html: LetterHtml });
 export type LetterRequest = z.infer<typeof LetterRequest>;
 export const LetterSendRequest = LetterRequest.extend({ requestId: SendId });
 export type LetterSendRequest = z.infer<typeof LetterSendRequest>;

@@ -46,9 +46,15 @@ Sources: the [OpenAPI contract](https://monid.ai/openapi.json), [API quickstart]
 
 Documented: the run envelope, statuses, error codes, cost fields, async 202 + polling, the Reddit search input (`queryParams` `query`, `filter`, `sort`) and output (`posts[]` with `title`, `selftext`, `subreddit`, `permalink`, `created_utc`), the Exa, SerpApi and Vaquill field names (their vendor references), and which fields each AgentLine, Lob and AgentMail output carries (catalog card summaries).
 
-Guessed, to be confirmed by the probe's `inspect/*.json`:
-- Monid's input names for its own wrappers: AgentLine `fromNumberId`, `toNumber`, `greeting`, `instructions`, `body`, `numberId`, `limit`; Lob `to`/`from` with `address_line1`…`address_zip`, `file`, `color` (Lob's own names); AgentMail `inboxId`, `to[]`, `subject`, `text`; Reddit `timeframe: "month"`; Vaquill `limit`, `state` as a list with `"federal"`. The cards name `fromNumberId`, `numberId`, `callId`, `inboxId`, `mediaUrl`, `instructions`, `greeting`; the rest follow that camelCase pattern.
-- List outputs wrapped as `{ items: [...] }` (the shape of `GET /v1/resources`), AgentLine message fields in snake_case (`from_number`, `to_number`, `created_at`, `direction: inbound|outbound`), the Lob proof URL as `url`, and `cost.value` in `GET /v1/runs/{id}` being dollars.
+Documented by the live probe 2026-12-17 (Monid's own input schemas, `inspect/*.json`):
+- AgentLine `/place-calls` body `{ fromNumberId, to, instructions?, greeting?, voiceId? }` (`fromNumberId` and `to` required); `/send-messages` body `{ fromNumberId, to, body }` (`to` is a US or Canadian E.164 number); `/list-messages` takes `numberId` (required), `limit` and optional `conversationId` in the body, not the query. `fromNumberId` and `numberId` are the number's `externalId`.
+- `/list-numbers` answers a bare array of numbers (`externalId`, `phoneNumber`, …); AgentMail `/list-inboxes` answers `{ count, inboxes: [...] }` with the address as `inboxId`. `listOf` takes a bare array or the first array in an object.
+- AgentMail `/send-messages` body `{ inboxId, to[], subject, text }`.
+- Lob `/letters/preview` and `/letters/send` require `to`, `from`, `file`, `color`, `mail_type` (we send `usps_first_class`). Addresses use Lob's names (`name` or `company`, `address_line1`…`address_zip`). `file` is an HTML string of at most 10,000 characters (refused with `bad_request` before Monid). Page 1's address window must stay blank, or `address_placement: "insert_blank_page"` adds a blank first page (charged as a page); the web leaves a 3.5 in top margin.
+- Vaquill `state` is a lowercase jurisdiction (`"tx"`, `"federal"`), alone or in a list; `limit` 1–50. Reddit (ScrapeCreators) `queryParams` `query`, `filter`, `sort`, `timeframe` (`"month"` is one of its values).
+
+Guessed, to be confirmed by the probe's recorded outputs:
+- The `/list-messages` output wrapper, AgentLine message fields in snake_case (`from_number`, `to_number`, `created_at`, `direction: inbound|outbound`), the Lob proof URL as `url`, and `cost.value` in `GET /v1/runs/{id}` being dollars.
 - Live call progress: Monid shows only the run status, so a scout tile is `dialing` / `live` / `done` / `failed`; hold and answered states are not visible. A stopped call is `failed` with outcome `stopped` (Monid may instead end it `COMPLETED` with the minutes it ran).
 
 The test fixtures in `test/fixtures/doc-derived/` follow these docs and guesses (each names its sources in `_docDerived`). Replace them with the probe's recordings.

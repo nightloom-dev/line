@@ -13,7 +13,15 @@ const lobAddress = (a: Address) => ({
   address_state: a.state,
   address_zip: a.zip,
 });
-const lobLetter = ({ to, from, html }: LetterRequest) => ({ to: lobAddress(to), from: lobAddress(from), file: html, color: false });
+// Lob prints the addresses in page 1's address window (address_placement top_first_page, the default): the web
+// leaves that area blank. `file` is at most 10,000 characters of HTML, checked by LetterRequest before Monid.
+const lobLetter = ({ to, from, html }: LetterRequest) => ({
+  to: lobAddress(to),
+  from: lobAddress(from),
+  file: html,
+  color: false,
+  mail_type: "usps_first_class",
+});
 
 export async function previewLetter(request: LetterRequest): Promise<LetterPreviewResponse> {
   const run = await runTool({ provider: "lob", endpoint: "/letters/preview", source, maxCost: 0, input: { body: lobLetter(request) } });

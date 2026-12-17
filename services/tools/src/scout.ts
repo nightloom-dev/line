@@ -28,7 +28,7 @@ export async function startScout({ requestId, question, onBehalfOf, targets }: S
         input: {
           body: {
             fromNumberId,
-            toNumber: business.phone,
+            to: business.phone,
             greeting: `Hi, this is an AI assistant calling on behalf of ${onBehalfOf}. This call may be recorded.`,
             instructions: brief(question, onBehalfOf),
           },

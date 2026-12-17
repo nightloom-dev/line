@@ -37,6 +37,7 @@ describe("validators", () => {
     const address = { name: "Sam", line1: "1 Main St", city: "Austin", state: "TX", zip: "78701-1234" };
     expect(LetterRequest.safeParse({ to: address, from: address, html: "<p>Hi</p>" }).success).toBe(true);
     expect(LetterRequest.safeParse({ to: { ...address, state: "Texas" }, from: address, html: "<p>Hi</p>" }).success).toBe(false);
+    expect(LetterRequest.safeParse({ to: address, from: address, html: "x".repeat(10_001) }).success).toBe(false); // Lob's limit
     expect(EmailRequest.safeParse({ to: "not an email", subject: "s", text: "t" }).success).toBe(false);
   });
 

@@ -73,10 +73,13 @@ export async function stopRun(runId: string, source: string): Promise<boolean> {
   return true;
 }
 
-/** The items of a list output: `{ items: [...] }` (the shape of Monid resources) or a bare array. */
+/**
+ * The items of a list output: a bare array (agentline /list-numbers) or the first array in an object
+ * (agentmail /list-inboxes answers `{ count, inboxes: [...] }`).
+ * ponytail: the /list-messages output shape is still a guess; the first array covers `{ items }` and `{ messages }`.
+ */
 export function listOf(output: unknown): Record<string, unknown>[] {
-  // ponytail: list outputs are only described in the catalog, not schema'd; tighten once live fixtures exist.
-  const items = Array.isArray(output) ? output : (output as { items?: unknown } | null)?.items;
+  const items = Array.isArray(output) ? output : output && typeof output === "object" ? Object.values(output).find(Array.isArray) : undefined;
   return Array.isArray(items) ? items.filter((item) => item && typeof item === "object") : [];
 }
 

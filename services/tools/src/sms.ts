@@ -12,7 +12,7 @@ export async function sendSms({ requestId, to, text }: SmsSendRequest): Promise<
     source,
     maxCost: 0.05,
     idempotencyKey: `sms:${requestId}`, // a repeated send gets the first text back, not a second text
-    input: { body: { fromNumberId: await ownNumber(), toNumber: to, body: text } },
+    input: { body: { fromNumberId: await ownNumber(), to, body: text } },
   });
   return { message: toMessage((run.output ?? {}) as Record<string, unknown>), receipt: run.receipt };
 }
@@ -23,7 +23,7 @@ export async function pollSms({ with: contact }: SmsPollRequest): Promise<SmsPol
     endpoint: "/list-messages",
     source,
     maxCost: 0,
-    input: { queryParams: { numberId: await ownNumber(), limit: 50 } },
+    input: { body: { numberId: await ownNumber(), limit: 50 } },
   });
   // ponytail: newest 50 of the whole number, filtered here; filter by conversation id if threads get long.
   const messages = listOf(run.output)

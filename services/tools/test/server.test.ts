@@ -77,7 +77,7 @@ describe("mission", () => {
       receipt: { tool: "scrapecreators /reddit/search", costUsd: 0.00188 },
     });
     expect(rules).toMatchObject({ ok: true, items: [{ citation: "Tex. Bus. & Com. Code § 17.46", quote: expect.stringContaining("deceptive") }] });
-    expect(runFor(requests, "/us/statutes/search").input.body.state).toEqual(["TX", "federal"]);
+    expect(runFor(requests, "/us/statutes/search").input.body.state).toEqual(["tx", "federal"]); // Vaquill takes lowercase
   });
 
   it("keeps the other sections when one source fails", async () => {
@@ -119,7 +119,7 @@ describe("scout", () => {
     expect(calls.map((c) => c.status)).toEqual(["live", "live"]);
     expect(calls[0]!.receipt).toEqual({ source: "AgentLine call", tool: "agentline /place-calls", costUsd: 0.1, estimated: true });
     const bodies = placed(requests).map((r) => r.body.input.body);
-    expect(bodies.map((b) => b.toNumber)).toEqual(["+15125550100", "+15125550101"]);
+    expect(bodies.map((b) => b.to)).toEqual(["+15125550100", "+15125550101"]);
     expect(bodies[0]).toMatchObject({ fromNumberId: "num_example", greeting: expect.stringContaining("AI assistant calling on behalf of Sam") });
     expect(bodies[0].instructions).toContain("Do not agree to");
     expect(bodies[0].instructions).toContain("under 3 minutes");
@@ -141,7 +141,7 @@ describe("scout", () => {
       const requests = fakeMonid();
       const { status } = await api("/api/tools/scout", { ...request, targets: [{ placeId: coffee, phone: "+15125559999" }] });
       expect(status).toBe(200);
-      expect(placed(requests).map((r) => r.body.input.body.toNumber)).toEqual(["+15125550100"]);
+      expect(placed(requests).map((r) => r.body.input.body.to)).toEqual(["+15125550100"]);
     });
   });
 
@@ -211,7 +211,7 @@ describe("scout", () => {
 
   it("reports a call that could not start without failing the others", async () => {
     fakeMonid((r) =>
-      r.body?.input?.body?.toNumber === "+15125550101"
+      r.body?.input?.body?.to === "+15125550101"
         ? { body: { runId: "01JH7Q2KX9MDF4ZB1N8RW3TCVQ", status: "BLOCKED", reason: "Run cap of $0.20 reached" } }
         : documented(r),
     );
@@ -277,7 +277,7 @@ describe("sms", () => {
     const requests = fakeMonid();
     const { json } = await api("/api/tools/sms", { requestId, to: "+15125550100", text: "Do you have 4 tyres?" });
     expect(SmsSendResponse.parse(json)).toMatchObject({ message: { id: "msg_out_1", direction: "out", status: "sent" }, receipt: { costUsd: 0.02 } });
-    expect(runFor(requests, "/send-messages").input.body).toEqual({ fromNumberId: "num_example", toNumber: "+15125550100", body: "Do you have 4 tyres?" });
+    expect(runFor(requests, "/send-messages").input.body).toEqual({ fromNumberId: "num_example", to: "+15125550100", body: "Do you have 4 tyres?" });
     expect(keysFor(requests, "/send-messages")).toEqual([`sms:${requestId}`]);
   });
 
@@ -289,11 +289,12 @@ describe("sms", () => {
   });
 
   it("polls only the conversation with that number, oldest first", async () => {
-    fakeMonid();
+    const requests = fakeMonid();
     const { json } = await api(`/api/tools/sms?with=${encodeURIComponent("+15125550100")}`);
     const { messages, receipt } = SmsPollResponse.parse(json);
     expect(messages.map((m) => [m.id, m.direction])).toEqual([["msg_out_1", "out"], ["msg_in_2", "in"]]);
     expect(receipt.costUsd).toBe(0);
+    expect(runFor(requests, "/list-messages").input).toEqual({ body: { numberId: "num_example", limit: 50 } }); // in the body, not the query
   });
 });
 
@@ -304,7 +305,18 @@ describe("letter", () => {
     expect(LetterPreviewResponse.parse(json)).toMatchObject({ proofUrl: expect.stringMatching(/\.pdf$/), sheets: 1, receipt: { costUsd: 0 } });
     const run = runFor(requests, "/letters/preview");
     expect(run.maxCost).toBe(0);
+    expect(run.input.body).toMatchObject({ file: letter.html, color: false, mail_type: "usps_first_class" });
     expect(run.input.body.to).toMatchObject({ address_line1: "1 Example Plaza", address_state: "PA", address_zip: "19103" });
+  });
+
+  it("refuses letter HTML over Lob's 10,000 characters before asking Monid", async () => {
+    const requests = fakeMonid();
+    const html = `<p>${"x".repeat(10_000)}</p>`;
+    const { status, json } = await api("/api/tools/letter/preview", { ...letter, html });
+    expect(status).toBe(400);
+    expect(ErrorBody.parse(json).error.message).toMatch(/at most 10,000 characters/);
+    expect((await api("/api/tools/letter/send", { ...letter, html, requestId })).status).toBe(400);
+    expect(requests).toHaveLength(0);
   });
 
   it("sends, scheduled inside Lob's cancellation window", async () => {

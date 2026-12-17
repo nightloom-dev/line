@@ -30,7 +30,8 @@ const draft = (business: string, facts: string[]) =>
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
 /**
  * The letter as Lob prints it: paragraphs of the edited text.
- * ponytail: the 3.5in top margin keeps text clear of the address block Lob prints on page 1; check the proof.
+ * ponytail: the 3.5in top margin keeps text clear of the address window Lob prints on page 1; check the proof.
+ * Lob's other option is `address_placement: "insert_blank_page"` (a blank first page, charged as a page).
  */
 export const letterHtml = (text: string) =>
   `<html><body style="font: 11pt/1.5 Georgia, serif; padding-top: 3.5in">${text
