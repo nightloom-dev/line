@@ -1,0 +1,10 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/agentmail/endpoints/send-messages (message_id, thread_id). Replace with test/fixtures/live/agentmail-send-messages.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVM",
+  "provider": "agentmail",
+  "endpoint": "/send-messages",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 1000, "unit": "MICRO_DOLLAR" } },
+  "output": { "message_id": "<example@agentmail.to>", "thread_id": "thd_example" }
+}

@@ -1,0 +1,32 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output fields: catalog card https://api.monid.ai/public/v1/providers/serpapi/endpoints/google/maps and https://serpapi.com/google-maps-api. Replace with test/fixtures/live/serpapi-google-maps.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVA",
+  "provider": "serpapi",
+  "endpoint": "/google/maps",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 15000, "unit": "MICRO_DOLLAR" } },
+  "output": {
+    "local_results": [
+      {
+        "position": 1,
+        "title": "Example Coffee Roasters",
+        "place_id": "ChIJexample0001",
+        "rating": 4.6,
+        "reviews": 812,
+        "type": "Coffee shop",
+        "address": "100 Congress Ave, Austin, TX 78701",
+        "phone": "(512) 555-0100",
+        "website": "https://example.com",
+        "gps_coordinates": { "latitude": 30.2638, "longitude": -97.7446 }
+      },
+      {
+        "position": 2,
+        "title": "Overseas Cafe",
+        "place_id": "ChIJexample0002",
+        "address": "1 Example Rd, London",
+        "phone": "+44 20 7946 0958"
+      }
+    ]
+  }
+}

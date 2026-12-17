@@ -1,0 +1,9 @@
+{
+  "_docDerived": "POST /v1/run 202 (asynchronous run accepted) in https://monid.ai/openapi.json; the catalog card https://api.monid.ai/public/v1/providers/agentline/endpoints/place-calls says the run stays RUNNING while the call is live. Price from the same card. Replace with test/fixtures/live/agentline-place-calls.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVF",
+  "provider": "agentline",
+  "endpoint": "/place-calls",
+  "status": "RUNNING",
+  "price": { "type": "TIERED", "amount": { "value": 0.1, "currency": "USD" } },
+  "createdAt": "2026-12-17T12:00:00.000Z"
+}

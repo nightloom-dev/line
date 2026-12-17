@@ -1,0 +1,20 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output fields: https://exa.ai/docs/reference/search. Replace with test/fixtures/live/exa-search.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVB",
+  "provider": "exa",
+  "endpoint": "/search",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 7, "unit": "CENT" } },
+  "output": {
+    "requestId": "req-example",
+    "results": [
+      {
+        "title": "Example Fiber: 500 Mbps for $45/mo in Austin",
+        "url": "https://example.com/fiber-austin",
+        "publishedDate": "2026-12-01T00:00:00.000Z",
+        "highlights": ["New customers get 500 Mbps for $45/mo for 12 months.", "No annual contract."]
+      }
+    ]
+  }
+}
