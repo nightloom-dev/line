@@ -94,9 +94,10 @@ export function Bills({ onRenegotiate, onBack }: Props) {
           ) : (
             <ol className="line bills" aria-label="Bills">
               {byPromoEnd(bills).map((b) => {
-                const left = b.promoEnds === undefined ? undefined : daysLeft(b.promoEnds);
+                // Ended, or ends within 30 days: the one to renegotiate now.
+                const soon = b.promoEnds !== undefined && daysLeft(b.promoEnds) <= 30;
                 return (
-                  <li key={b.id} data-soon={left !== undefined && left <= 30 ? "" : undefined}>
+                  <li key={b.id} data-soon={soon ? "" : undefined}>
                     <div className="item-meta">
                       {b.promoEnds ? (
                         <>
@@ -119,7 +120,7 @@ export function Bills({ onRenegotiate, onBack }: Props) {
                         </p>
                       </div>
                       <div className="card-actions">
-                        <button className="btn primary" onClick={() => onRenegotiate(b)}>
+                        <button className={soon ? "btn primary" : "btn"} onClick={() => onRenegotiate(b)}>
                           <Phone aria-hidden size={15} /> Renegotiate
                         </button>
                         <button className="btn ghost" onClick={() => edit(b)}>

@@ -657,6 +657,10 @@
 .bills > li[data-soon]:first-child::before {
   animation: live 1.8s ease-out infinite;
 }
+.bills .item-meta span {
+  font-family: inherit;
+  font-size: 13px;
+}
 .bills > li[data-soon] .item-meta span {
   color: var(--warn);
 }
