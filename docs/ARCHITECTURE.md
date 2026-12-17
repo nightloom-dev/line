@@ -6,11 +6,12 @@ Read this before opening code. Every file lives where this map says; if a new fi
 
 ```
 apps/web/                  unwinned  browser app: screens, card library, OpenUI renderer
-  src/main.tsx, main.css            entry, colours and base styles
+  src/main.tsx, main.css            entry (/gallery or the app), colours, base styles, page layout, the line motif
   src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary, Card (renders
                                      OpenUI Lang, emits taps), Gallery (dev page with every card),
                                      contract.ts (call events and card schemas; moves to packages/contract)
-  src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice
+  src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice, App (Mission → Live call
+                                     → Summary), screens.css
   src/call/                          client.ts: call socket client; replays contract sample logs offline;
                                      samples/ (sample logs until packages/contract ships them)
   src/tools/                         client for the tools API

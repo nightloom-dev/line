@@ -39,3 +39,127 @@ body {
     transition: none !important;
   }
 }
+
+/* ---------- page: heading, the call as a line ---------- */
+
+.screen {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 64px 24px 96px;
+}
+.screen-head h1 {
+  max-width: 22ch;
+  margin: 0 0 14px;
+  font-size: clamp(34px, 5vw, 54px);
+  font-weight: 640;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.screen-head h1 em {
+  font-style: normal;
+  color: var(--accent);
+}
+.screen-head p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The motif: a call is a line, and a pulse travels along it. */
+.signal {
+  position: relative;
+  height: 1px;
+  margin: 36px 0 44px;
+  background: var(--line);
+  overflow: hidden;
+}
+.signal::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -160px;
+  width: 160px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: travel 3.2s linear infinite;
+}
+@keyframes travel {
+  to {
+    left: 100%;
+  }
+}
+
+.screen-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 40px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .screen-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The same line, vertical: each card hangs off the call at the moment it arrived. */
+.line {
+  position: relative;
+  display: grid;
+  gap: 32px;
+  margin: 0;
+  padding: 0 0 0 32px;
+  list-style: none;
+}
+.line::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 6px;
+  width: 1px;
+  background: var(--line);
+}
+.line > li {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+}
+.line > li::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: -32px;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  background: var(--bg);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+.line > li:last-child::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 60%, transparent);
+  animation: live 1.8s ease-out infinite;
+}
+@keyframes live {
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--faint);
+}
+.item-meta time {
+  font-weight: 560;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.item-meta span {
+  font-family: var(--mono);
+  font-size: 12px;
+}
