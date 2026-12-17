@@ -200,10 +200,14 @@ describe("Scout", () => {
   ];
   const scout = missions["internet-bill"].scout!;
 
+  // Routes the Scout screen never calls.
+  const unused = { pollSms: vi.fn(), sendSms: vi.fn(), previewLetter: vi.fn(), sendLetter: vi.fn(), previewEmail: vi.fn(), sendEmail: vi.fn() };
+
   /** Tools whose scout answers come from `polls`, one list per round; the last round repeats. */
   function fakeTools(started: ScoutResponse, polls: ScoutCall[][] = []) {
     let round = 0;
     return {
+      ...unused,
       demo: false,
       lookup: vi.fn(async () => ({ businesses: places, receipt: mapsReceipt })),
       startScout: vi.fn(async () => started),
