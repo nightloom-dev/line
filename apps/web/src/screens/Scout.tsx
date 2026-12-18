@@ -2,7 +2,7 @@ import type { Business, Receipt, ScoutCall } from "@line/tools-api";
 import { ArrowLeft, FlaskConical, Phone, PhoneOff, Radar, Search, Star } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ReceiptLine } from "../cards/Receipt";
-import { ToolsError, Unreachable, type Tools } from "../tools/client";
+import { messageOf, orDemo, sameRequestOnRetry, type Tools } from "../tools/client";
 import type { Mission } from "./Mission";
 
 /** At most this many calls at once (Monid AgentLine `place-calls`, SPEC §1.2). */
@@ -63,9 +63,6 @@ const receiptProps = (r: Receipt | undefined) =>
     ? { source: r.source, cost: r.costUsd, detail: r.estimated ? "listed price, still running" : undefined }
     : { source: "No call placed", cost: 0 };
 
-const message = (error: unknown) =>
-  error instanceof ToolsError || error instanceof Unreachable ? error.message : "Something went wrong, try again";
-
 type Props = {
   goal: string;
   scout: NonNullable<Mission["scout"]>;
@@ -102,16 +99,10 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
     setBusy(true);
     setError(undefined);
     try {
-      const request = { query, near };
-      setFound(await api.lookup(request).catch(async (err) => {
-        if (!(err instanceof Unreachable) || !demo || api.demo) throw err;
-        const standIn = await demo();
-        setApi(standIn);
-        return standIn.lookup(request);
-      }));
+      setFound(await orDemo(api, demo, setApi, (tools) => tools.lookup({ query, near })));
       setPicked([]);
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
     } finally {
       setBusy(false);
     }
@@ -133,8 +124,8 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
       });
       setTiles(targets.map((business, i) => ({ business, call: calls[i] ?? { status: "failed", transcript: [] } })));
     } catch (err) {
-      setError(message(err));
-      if (!(err instanceof Unreachable)) requestId.current = crypto.randomUUID(); // answered: the next try is a new request
+      setError(messageOf(err));
+      if (!sameRequestOnRetry(err)) requestId.current = crypto.randomUUID(); // answered: the next try is a new request
     } finally {
       setBusy(false);
     }
@@ -153,7 +144,7 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
         setTiles((all) => all?.map((t) => ({ ...t, call: (t.call.callId && byId.get(t.call.callId)) || t.call })));
         setPollError(undefined);
       } catch (err) {
-        if (!cancelled) setPollError(message(err));
+        if (!cancelled) setPollError(messageOf(err));
       }
       if (!cancelled) setRound((r) => r + 1);
     }, pollMs);
@@ -168,7 +159,7 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
     try {
       await api.stopScout(callId);
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
       setStopping((all) => all.filter((id) => id !== callId));
     }
   };

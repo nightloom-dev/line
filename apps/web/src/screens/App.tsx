@@ -6,6 +6,7 @@ import { LiveCall } from "./LiveCall";
 import { Mission, missions, type CallPlan } from "./Mission";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
+import { TextThread } from "./TextThread";
 import "./screens.css";
 
 // URL knobs: ?sample=stock-check picks the mission and its replay, ?speed=20 plays the replay (and the demo
@@ -15,19 +16,26 @@ const name = params.get("sample") ?? "";
 const sample: SampleName = Object.hasOwn(sampleLogs, name) ? (name as SampleName) : "internet-bill";
 const speed = Number(params.get("speed")) || 1;
 const live = params.has("live");
-// Development only: made-up scout data when the tools service is not running. Loaded on first use, and
-// left out of production builds altogether.
+// Development only: made-up tools data (scout calls, texts, letter and email previews) when the tools
+// service is not running. Loaded on first use, and left out of production builds altogether.
 const loadDemo = import.meta.env.DEV ? () => import("../tools/demo").then((m) => m.demoTools(sample, speed)) : undefined;
 
-type View = { at: "mission" } | { at: "scout"; plan: CallPlan } | { at: "call"; plan: CallPlan; business: string };
+type View =
+  | { at: "mission" }
+  | { at: "scout"; plan: CallPlan }
+  | { at: "text"; plan: CallPlan; phone: string }
+  | { at: "call"; plan: CallPlan; business: string; contact?: Mission["contact"] };
 
-/** Mission → Live call → Summary, or Mission → Scout → Live call → Summary. */
+/** Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text. */
 export function App() {
   const [view, setView] = useState<View>({ at: "mission" });
   const mission = missions[sample];
   const toMission = () => setView({ at: "mission" });
+  const phone = mission.contact?.phone;
 
-  if (view.at === "call") return <CallFlow business={view.business} plan={view.plan} onDone={toMission} />;
+  if (view.at === "call") return <CallFlow {...view} onDone={toMission} />;
+  if (view.at === "text")
+    return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
   if (view.at === "scout" && mission.scout)
     return (
       <Scout
@@ -43,13 +51,16 @@ export function App() {
   return (
     <Mission
       mission={mission}
-      onCall={(plan) => setView({ at: "call", plan, business: mission.business })}
+      onCall={(plan) => setView({ at: "call", plan, business: mission.business, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
+      onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}
     />
   );
 }
 
-function CallFlow({ business, plan, onDone }: { business: string; plan: CallPlan; onDone: () => void }) {
+type CallFlowProps = { business: string; contact?: Mission["contact"]; plan: CallPlan; onDone: () => void };
+
+function CallFlow({ business, contact, plan, onDone }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const call = useRef<Call | null>(null);
   useEffect(() => {
@@ -65,7 +76,7 @@ function CallFlow({ business, plan, onDone }: { business: string; plan: CallPlan
   const send = (event: ClientEvent) => call.current?.send(event);
 
   return events.some((e) => e.type === "summary") ? (
-    <Summary events={events} business={business} sample={!live} onDone={onDone} />
+    <Summary events={events} business={business} sample={!live} contact={contact} demo={loadDemo} onDone={onDone} />
   ) : (
     <LiveCall events={events} send={send} business={business} target={plan.target} sample={!live} onExit={onDone} />
   );

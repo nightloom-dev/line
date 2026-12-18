@@ -4,7 +4,10 @@ import { ofType } from "../call/client";
 import { Card } from "../cards/Card";
 import type { ServerEvent, Tap } from "../cards/contract";
 import { Facts } from "../cards/FactList";
+import { httpTools, type Tools } from "../tools/client";
+import { FollowUp, type FollowUpKind } from "./FollowUp";
 import { factsOf, SampleNote } from "./LiveCall";
+import type { Mission } from "./Mission";
 
 /** Downloads an all-day calendar event (.ics) for `date` (YYYY-MM-DD). */
 function downloadReminder(date: string, text: string) {
@@ -31,12 +34,18 @@ type Props = {
   business: string;
   /** The call was a sample log, not a real call: the screen says so. */
   sample?: boolean;
+  /** Where follow-ups go, when known. */
+  contact?: Mission["contact"];
+  tools?: Tools;
+  /** The tools stand-in for development (FollowUp). */
+  demo?: () => Promise<Tools>;
   onDone: () => void;
 };
 
 /** After the call: the summary the brain wrote (OpenUI Lang) and every fact confirmed on the call. */
-export function Summary({ events, business, sample, onDone }: Props) {
+export function Summary({ events, business, sample, contact, tools = httpTools, demo, onDone }: Props) {
   const [note, setNote] = useState<string>();
+  const [followUp, setFollowUp] = useState<FollowUpKind>();
   const summary = events.findLast(ofType("summary"));
   const facts = factsOf(events);
 
@@ -45,8 +54,7 @@ export function Summary({ events, business, sample, onDone }: Props) {
       downloadReminder(tap.value, `Call ${business} back`);
       setNote("Reminder downloaded: open it to add it to your calendar.");
     }
-    // ponytail: follow-up needs the tools API (letters and email, U6); until then the tap only says so.
-    if (tap.action === "follow_up") setNote("Follow-up email and letters are not connected yet.");
+    if (tap.action === "follow_up" && (tap.value === "email" || tap.value === "letter")) setFollowUp(tap.value);
   };
 
   return (
@@ -68,6 +76,19 @@ export function Summary({ events, business, sample, onDone }: Props) {
             <p className="card-note" role="status">
               {note}
             </p>
+          )}
+          {followUp && (
+            <FollowUp
+              key={followUp}
+              kind={followUp}
+              business={business}
+              contact={contact}
+              facts={facts}
+              sample={sample}
+              tools={tools}
+              demo={demo}
+              onClose={() => setFollowUp(undefined)}
+            />
           )}
         </section>
         <aside className="call-side">

@@ -1,10 +1,10 @@
 {
-  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/agentline/endpoints/list-numbers says items carry externalId, phoneNumber, state, renewal; the items wrapper follows GET /v1/resources in the OpenAPI. Replace with test/fixtures/live/agentline-list-numbers.json.",
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/agentline/endpoints/list-numbers says items carry externalId, phoneNumber, state, renewal; a bare array (no wrapper) per the live probe 2026-12-17. Replace with test/fixtures/live/agentline-list-numbers.json.",
   "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVE",
   "provider": "agentline",
   "endpoint": "/list-numbers",
   "status": "COMPLETED",
   "providerResponse": { "httpStatus": 200 },
   "billing": { "reportedCost": { "currency": "USD", "value": 0, "unit": "MICRO_DOLLAR" } },
-  "output": { "items": [{ "externalId": "num_example", "phoneNumber": "+15125550199", "state": "ACTIVE" }] }
+  "output": [{ "externalId": "num_example", "phoneNumber": "+15125550199", "state": "ACTIVE" }]
 }

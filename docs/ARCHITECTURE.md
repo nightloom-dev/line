@@ -11,11 +11,15 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      OpenUI Lang, emits taps), Gallery (dev page with every card),
                                      contract.ts (call events and card schemas; moves to packages/contract)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice, App (Mission → Live call
-                                     → Summary, or Mission → Scout → Live call), screens.css
+                                     → Summary, or Mission → Scout → Live call, or Mission → Text), screens.css;
+                                     TextThread (Text mode: SMS thread, offers as cards), FollowUp (email or
+                                     letter from the Summary: preview, then send)
   src/call/                          client.ts: call socket client; replays contract sample logs offline;
                                      samples/ (sample logs until packages/contract ships them)
-  src/tools/                         client.ts: client for the tools API; demo.ts: made-up data, labelled as
-                                     demo, that stands in when the tools service is not running (development)
+  src/tools/                         client.ts: the one client for the tools API (unreachable vs. an error, the
+                                     demo fallback, when a billed request repeats its request id); demo.ts:
+                                     made-up data, labelled as demo, that stands in when the tools service is
+                                     not running (development only: scout calls, texts, letter and email previews)
 services/call/             naezo     process 1: Twilio call, Media Streams, call state machine, DTMF, join,
                                      web socket for the live call; hosts speech, brain, practice
 services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
@@ -59,7 +63,8 @@ browser ── /ws/call/:id ────► services/call  ◄── /twilio/med
 
 - **Steered call:** web `POST /api/tools/mission` (leverage) → user taps Call → `services/call` dials → speech turns audio into turns → brain sends a `card` event → user taps → `tap` → brain → speech says the line.
 - **Scout:** web `/api/tools/lookup` (places) → `/api/tools/scout` with place ids (the tools service dials only numbers its lookup listed) → Monid `place-calls` (up to 5) → polling `/api/tools/scout?calls=` → transcripts → comparison table → tap a row starts a steered call. `/api/tools/scout/stop` hangs one call up.
-- **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards.
+- **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards. Until the brain takes texts, a fixed rule in `TextThread` turns a monthly price into an Offer card; other texts stay plain messages. A tap or a quick reply only drafts the text; only Send sends it, with a request id (one text per send, even when repeated).
+- **Follow-up:** Summary → `/api/tools/email/preview` or `/letter/preview` → the user edits and approves → `/email/send` or `/letter/send` with a request id (a letter asks a second time) → receipt. In development without the tools service the preview is the labelled demo and sending is off.
 - **Practice:** web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen.
 
 ## Stack

@@ -162,7 +162,7 @@ describe("Summary", () => {
     expect(screen.getByText("Confirmation BW-48213-K")).toBeTruthy(); // facts from the call
 
     fireEvent.click(screen.getByRole("button", { name: "Email the confirmation" }));
-    expect(screen.getByRole("status").textContent).toMatch(/not connected yet/);
+    expect(screen.getByRole("region", { name: "Follow-up email" })).toBeTruthy(); // FollowUp.test.tsx covers it
     expect(screen.getByRole("button", { name: /Remind me on Dec 14, 2027/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New mission" }));
     expect(onDone).toHaveBeenCalled();
@@ -200,10 +200,14 @@ describe("Scout", () => {
   ];
   const scout = missions["internet-bill"].scout!;
 
+  // Routes the Scout screen never calls.
+  const unused = { pollSms: vi.fn(), sendSms: vi.fn(), previewLetter: vi.fn(), sendLetter: vi.fn(), previewEmail: vi.fn(), sendEmail: vi.fn() };
+
   /** Tools whose scout answers come from `polls`, one list per round; the last round repeats. */
   function fakeTools(started: ScoutResponse, polls: ScoutCall[][] = []) {
     let round = 0;
     return {
+      ...unused,
       demo: false,
       lookup: vi.fn(async () => ({ businesses: places, receipt: mapsReceipt })),
       startScout: vi.fn(async () => started),

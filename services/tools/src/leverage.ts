@@ -92,7 +92,7 @@ async function applicableRules({ address, goal, state }: MissionRequest) {
     source: "US law (Vaquill)",
     maxCost: 0.05,
     input: {
-      body: { query: goal, limit: 3, excludeRepealed: true, ...(jurisdiction && { state: [jurisdiction, "federal"] }) },
+      body: { query: goal, limit: 3, excludeRepealed: true, ...(jurisdiction && { state: [jurisdiction.toLowerCase(), "federal"] }) },
     },
   });
   const results = (run.output as { results?: Statute[] } | null)?.results ?? [];

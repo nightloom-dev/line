@@ -1,10 +1,10 @@
 {
-  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/agentmail/endpoints/list-inboxes (resourceId, inboxId = address, state, displayName); items wrapper guessed. Replace with test/fixtures/live/agentmail-list-inboxes.json.",
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output: catalog card https://api.monid.ai/public/v1/providers/agentmail/endpoints/list-inboxes (resourceId, inboxId = address, state, displayName); the { count, inboxes } wrapper from the live probe 2026-12-17. Replace with test/fixtures/live/agentmail-list-inboxes.json.",
   "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVJ",
   "provider": "agentmail",
   "endpoint": "/list-inboxes",
   "status": "COMPLETED",
   "providerResponse": { "httpStatus": 200 },
   "billing": { "reportedCost": { "currency": "USD", "value": 0, "unit": "MICRO_DOLLAR" } },
-  "output": { "items": [{ "resourceId": "01JH7Q2KX9MDF4ZB1N8RW3TCVK", "inboxId": "line@agentmail.to", "state": "ACTIVE", "displayName": "Line" }] }
+  "output": { "count": 1, "inboxes": [{ "resourceId": "01JH7Q2KX9MDF4ZB1N8RW3TCVK", "inboxId": "line@agentmail.to", "state": "ACTIVE", "displayName": "Line" }] }
 }

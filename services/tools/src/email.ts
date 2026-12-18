@@ -1,5 +1,5 @@
 // Confirmation email from our AgentMail inbox.
-import type { EmailPreviewResponse, EmailRequest, EmailSendResponse } from "@line/tools-api";
+import type { EmailPreviewResponse, EmailRequest, EmailSendRequest, EmailSendResponse } from "@line/tools-api";
 import { ownResource, runTool, ToolsError } from "./monid.ts";
 
 /** Address of the first inbox in the Monid workspace. */
@@ -10,12 +10,13 @@ export async function previewEmail({ to, subject, text }: EmailRequest): Promise
   return { from: await ownInbox(), to, subject, text };
 }
 
-export async function sendEmail({ to, subject, text }: EmailRequest): Promise<EmailSendResponse> {
+export async function sendEmail({ requestId, to, subject, text }: EmailSendRequest): Promise<EmailSendResponse> {
   const run = await runTool({
     provider: "agentmail",
     endpoint: "/send-messages",
     source: "Email (AgentMail)",
     maxCost: 0.01,
+    idempotencyKey: `email:${requestId}`, // a repeated send gets the first email back, not a second email
     input: { body: { inboxId: await ownInbox(), to: [to], subject, text } },
   });
   const sent = run.output as { message_id?: string } | null;
