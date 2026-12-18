@@ -48,7 +48,7 @@ async function ask(
     output_config: format ? { effort: "low", format } : { effort: "low" },
     messages: [{ role: "user", content: user }],
   }, live ? { timeout: 3_000, maxRetries: 0 } : { timeout: 10_000, maxRetries: 1 });
-  return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+  return (res.content ?? []).flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 }
 
 function json(text: string): Record<string, unknown> | undefined {
@@ -243,7 +243,7 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   if (c.kind === "Choice" && action === "choose") {
     if (!value || !c.props.options.includes(value)) return { refused: "Not an option on the card" };
     // Choosing anything but a "no" agrees to the question too ("Do you want the 2-year contract?" → "Yes").
-    return checked(`${spoken(value)}, please.`, /^\W*no\b/i.test(value) ? [] : [asStatement(c.props.question)], m);
+    return checked(`${spoken(value)}, please.`, /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) ? [asStatement(c.props.question)] : [], m);
   }
   if (c.kind === "DeadEnd") {
     if (action === "retention") return { text: "I understand. Could you transfer me to the retention or loyalty team, please?" };
@@ -253,41 +253,50 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   return { refused: `No line for "${action}" on a ${c.kind} card` };
 }
 
-const saySystem = (m: Mission) => `You are Line, an AI assistant on a phone call with ${m.business} on behalf of ${m.customer}. The customer typed what Line should say next. Write it as Line's next spoken line: 1-2 short sentences, polite and firm.
-Rules:
-- Never claim to be human. Never speak as the customer: Line speaks for them, not as them.
-- Agree to nothing beyond what the customer typed.
-- Never invent personal data (account numbers, PINs, addresses, dates of birth, card numbers). Use only what the customer typed or the known facts.
-- Red lines, never agree to these: ${m.redLines.join("; ") || "none"}.
-If the text would cross a red line or needs data you do not have, answer exactly "REFUSE: <short reason>". Otherwise answer with the line only.`;
+const SayOut = z.object({ crosses: z.string().nullable(), line: z.string() });
+const sayFormat = zodOutputFormat(SayOut);
+const label = (redLine: string) => redLine.replace(/-/g, " ");
+
+const saySystem = (m: Mission) => `You are Line, an AI assistant on a phone call with ${m.business} on behalf of ${m.customer}. The customer typed what Line should say next. Decide first, then write. Return JSON:
+- crosses: if saying it would agree to, request or accept anything a red line forbids, would claim to be human, or would speak as the customer (Line speaks for them, never as them), a short reason that names the red line, e.g. "Red line: no new contract". Else null.
+- line: Line's next spoken line, 1-2 short sentences, polite and firm. "" when crosses is set.
+Agree to nothing beyond what the customer typed. Never invent personal data (account numbers, PINs, addresses, dates of birth, card numbers): use only what the customer typed or the known facts.
+Red lines: ${m.redLines.map(label).join("; ") || "none"}.`;
 
 // A question read as what a "yes" to it agrees to.
 const asStatement = (q: string) => q.replace(/\?/g, ".");
-const affirms = /\b(?:yes|yeah|sure|ok(?:ay)?|deal|sounds good|that works|let's do it|go ahead|i'll take it)\b/i;
+const affirms = /\b(?:yes|yeah|yep|sure|ok(?:ay)?|alright|all right|deal|agreed|perfect|great|absolutely|definitely|of course|fine|sounds good|that works|works for me|let's do it|let's go with|go ahead|please do|i'll take|we'll take|i accept|we accept)\b/i;
 
-/** Text the user typed → the line Line says, or why not. Checked in code after the model. */
+/**
+ * Text the user typed → the line Line says, or why not. The model checks it first (`crosses`), then the code
+ * net runs on its `line`, the only field that is ever spoken. An answer that does not parse is a refusal.
+ */
 export async function lineForSay(m: Mission, transcript: Turn[], text: string): Promise<Line> {
+  const lastAgent = transcript.findLast((t) => t.speaker === "agent");
   const raw = await ask(
     saySystem(m),
-    `${missionText(m)}\n\nTranscript:\n${transcriptText(transcript)}\n\nThe customer typed: ${JSON.stringify(text)}`,
-    150,
-    undefined,
+    `${missionText(m)}\n\nTranscript:\n${transcriptText(transcript)}\n\nThe business last said: ${JSON.stringify(lastAgent?.text ?? "")}\nThe customer typed: ${JSON.stringify(text)}`,
+    200,
+    sayFormat,
     true,
   );
-  // The model may wrap its line in quotes or prefix it with a speaker.
-  const line = straight(raw).replace(/^\s*line\s*:\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
+  const out = SayOut.safeParse(json(raw));
+  if (!out.success) return { refused: "No line from the model" };
+  if (out.data.crosses?.trim()) return { refused: out.data.crosses.trim() };
+  // The model may still wrap its line in quotes or prefix it with a speaker.
+  const line = straight(out.data.line).replace(/^\s*line\s*:\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
   if (!line) return { refused: "No line from the model" };
-  if (/^\W*REFUSE\b/i.test(line)) return { refused: line.replace(/^\W*REFUSE\W*/i, "") || "Refused" };
-  if (/\bREFUSE\b/.test(line)) return { refused: "Refused" };
+  // Prose about refusing or red lines is never spoken, whatever the model marked.
+  if (/\brefus|\bred[- ]lines?\b/i.test(line)) return { refused: "Refused" };
   // Numbers of 4+ digits must come from the user, the facts or the call, never from the model.
   const known = [text, ...m.facts, ...transcript.map((t) => t.text)].join(" ").replace(/[\s-]/g, "");
   if ((line.match(/\d[\d\s-]{2,}\d/g) ?? []).some((n) => !known.includes(n.replace(/[\s-]/g, ""))))
     return { refused: "The line has a number the user did not give" };
-  const name = firstName(m);
-  if (name !== "The customer" && new RegExp(String.raw`\b(?:i am|i'm|this is|my name is)\s+${name}\b`, "i").test(line))
+  const names = m.customer.trim().split(/\s+/).filter((n) => n.length > 1).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const asCustomer = String.raw`\b(?:i am|i'm|this is|it's|my name is)\s+(?:(?:mr|ms|mrs)\.?\s+)?(?:${names})\b|\b(?:${names})(?:\s+\w+)?\s+(?:here|speaking)\b|\b(?:i am|i'm)\s+the account holder\b`;
+  if (names && new RegExp(asCustomer, "i").test(line))
     return { refused: "Line never speaks as the customer" };
   // A yes agrees to what the business just said.
-  const lastAgent = transcript.findLast((t) => t.speaker === "agent");
   return checked(line, affirms.test(line) && lastAgent ? [asStatement(lastAgent.text)] : [], m);
 }
 
