@@ -50,6 +50,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
+  const masked = new WeakSet<Turn>(); // turns that hide a secret: an interrupt must not write it back
   // Turns from the other side are heard one at a time, so their events keep the order they were said in.
   let turns = Promise.resolve();
 
@@ -75,7 +76,9 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
    * false). The screen and the transcript get `shown`, so a secret is spoken once and never kept.
    */
   const speak = (text: string, { shown = text, answer = true } = {}) => {
-    transcript.push({ speaker: "line", text: shown });
+    const said: Turn = { speaker: "line", text: shown };
+    if (shown !== text) masked.add(said);
+    transcript.push(said);
     emit({ type: "utterance", speaker: "line", text: shown, final: true });
     if (!persona) return toRelay({ type: "text", token: text, last: true });
     const p = persona;
@@ -219,7 +222,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         } else if (message.type === "interrupt") {
           // The other side cut Line off: the transcript keeps only what was heard.
           const cut = transcript.findLast((t) => t.speaker === "line");
-          if (cut && message.utteranceUntilInterrupt !== undefined) cut.text = message.utteranceUntilInterrupt;
+          if (cut && !masked.has(cut) && message.utteranceUntilInterrupt !== undefined) cut.text = message.utteranceUntilInterrupt;
         } else if (message.type === "error") console.error("call: relay error", message.description);
         // dtmf: the other side pressed a key; nothing to do with it.
       });

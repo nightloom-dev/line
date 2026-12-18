@@ -142,6 +142,7 @@ it("places the call over REST and answers with the ConversationRelay TwiML", asy
   expect(twiml).toContain('<ConversationRelay url="wss://line.example/relay/call-1"');
   expect(twiml).toContain('welcomeGreeting="Hi, this is an AI assistant calling on behalf of Alex Rivera.');
   expect(twiml).toContain('dtmfDetection="true"');
+  expect(twiml).toContain('welcomeGreetingInterruptible="none"'); // the AI and recording disclosure is heard whole
 });
 
 it("rejects Twilio requests with a bad or missing signature", async () => {
@@ -154,11 +155,22 @@ it("rejects Twilio requests with a bad or missing signature", async () => {
   expect(web.got.map((e) => e.type)).toEqual(["state"]); // the forged status did not end the call
 });
 
-it("refuses to start a call through the public tunnel", async () => {
-  const ws = new WebSocket(`ws://${base}/ws/call/call-9`, { headers: { Host: "line.example" } });
-  const [, res] = await once(ws, "unexpected-response");
-  expect(res.statusCode).toBe(404);
+it("starts calls only from this machine: not through the tunnel, not from a foreign page", async () => {
+  const refused = async (headers: Record<string, string>) => {
+    const ws = new WebSocket(`ws://${base}/ws/call/call-9`, { headers });
+    const [, res] = await once(ws, "unexpected-response");
+    return res.statusCode;
+  };
+  expect(await refused({ Host: "line.example" })).toBe(404);
+  expect(await refused({ Host: "LINE.EXAMPLE" })).toBe(404);
+  expect(await refused({ "CF-Connecting-IP": "203.0.113.7" })).toBe(404);
+  expect(await refused({ Origin: "https://evil.example" })).toBe(404);
+  expect(await refused({ Origin: "http://localhost.evil.example" })).toBe(404);
   expect(dialed).toEqual([]);
+  // The web through the Vite proxy: Host and Origin are the dev server's.
+  const ws = new WebSocket(`ws://${base}/ws/call/call-9`, { headers: { Host: "localhost:5281", Origin: "http://localhost:5281" } });
+  await once(ws, "open");
+  ws.close();
 });
 
 const counter = "Could you do 50?"; // what the scripted brain says for a counter of 50
@@ -237,11 +249,14 @@ it("speaks an InfoRequest value once and keeps it masked on screen and in the tr
   web.send({ type: "tap", cardId: "pin-1", action: "send", value: "4471" });
   await relay.until(has("text"));
   expect(relay.got).toEqual([{ type: "text", token: "It's 4471.", last: true }]);
+  // The business talks over it: Twilio reports what was heard so far, which holds the digits.
+  relay.send({ type: "interrupt", utteranceUntilInterrupt: "It's 447", durationUntilInterruptMs: 900 });
   relay.send({ type: "prompt", voicePrompt: "Thanks, you are verified.", last: true });
   await web.until((all) => all.filter((e) => e.type === "utterance" && e.speaker === "agent").length === 2);
   expect(JSON.stringify(web.got)).not.toContain("4471");
   expect(web.got).toContainEqual(expect.objectContaining({ type: "utterance", speaker: "line", text: "It's ••••" }));
-  expect(JSON.stringify(brain.hear.mock.calls.at(-1)![1])).not.toContain("4471");
+  expect(JSON.stringify(brain.hear.mock.calls.at(-1)![1])).not.toContain("447");
+  expect(brain.hear.mock.calls.at(-1)![1]).toContainEqual({ speaker: "line", text: "It's ••••" });
 });
 
 it("says the hold phrase once when the brain throws, and the call goes on", async () => {

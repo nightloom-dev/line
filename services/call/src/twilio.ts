@@ -92,7 +92,9 @@ export function relayTwiml(t: TwilioEnv, id: string, greeting: string): string {
   const url = `wss://${new URL(t.publicUrl).host}/relay/${id}`;
   return (
     `<?xml version="1.0" encoding="UTF-8"?><Response><Connect>` +
-    `<ConversationRelay url="${xml(url)}" welcomeGreeting="${xml(greeting)}" dtmfDetection="true" partialPrompts="true"/>` +
+    // The greeting is the AI and recording disclosure (SPEC §6): the other side cannot talk it away.
+    `<ConversationRelay url="${xml(url)}" welcomeGreeting="${xml(greeting)}" welcomeGreetingInterruptible="none" ` +
+    `dtmfDetection="true" partialPrompts="true"/>` +
     `</Connect></Response>`
   );
 }

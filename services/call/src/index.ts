@@ -44,13 +44,16 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     socket.on("error", () => socket.destroy()); // a client that resets mid-handshake must not crash the process
     const [, kind, id = ""] = /^\/(ws\/call|relay)\/([\w-]{1,64})$/.exec(path(req)) ?? [];
     const session = sessions.get(id);
-    // Calls are started only from the web on this machine (Vite proxy), never through the public tunnel:
-    // anyone with PUBLIC_URL could otherwise dial any number on our account.
-    const viaTunnel = req.headers.host === publicHost(env) || "cf-connecting-ip" in req.headers;
+    // Calls are started only from the web on this machine (Vite proxy): never through the public tunnel,
+    // where anyone with PUBLIC_URL could dial any number on our account, and never from another page.
+    const local =
+      loopHost.test(req.headers.host ?? "") &&
+      !("cf-connecting-ip" in req.headers) &&
+      (!req.headers.origin || loopOrigin.test(req.headers.origin));
     // One web socket per call id; the relay only for a call we placed and that has no relay yet.
     // ponytail: the relay handshake is not signature-checked; the call id is a random UUID only Twilio and
     // the browser know. Check X-Twilio-Signature on the upgrade if ids ever become guessable.
-    const ok = kind === "ws/call" ? !session && !viaTunnel : kind === "relay" && session?.awaitsRelay();
+    const ok = kind === "ws/call" ? !session && local : kind === "relay" && session?.awaitsRelay();
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (kind === "relay") return session!.attachRelay(ws);
@@ -60,7 +63,8 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
   return server;
 }
 
-const publicHost = (env: NodeJS.ProcessEnv) => URL.parse(env.PUBLIC_URL ?? "")?.host;
+const loopHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+const loopOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const path = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://call")?.pathname ?? "";
 const header = (req: IncomingMessage, name: string) => [req.headers[name]].flat()[0];
 
