@@ -33,7 +33,9 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     if (!signed) {
       // Names only, never values: enough to tell a wrong token from a request that came unsigned.
       const seen = Object.keys(req.headers).filter((h) => /twilio|content-type|user-agent/.test(h));
-      console.error(`call: refused a request to /${route} (signature); fields: ${[...params.keys()].join(",") || "none"}; headers: ${seen.join(",")}`);
+      // Anyone can send this request: only plain field names reach the log, and only a few of them.
+      const fields = [...params.keys()].filter((k) => /^\w{1,32}$/.test(k)).slice(0, 24);
+      console.error(`call: refused a request to /${route} (signature); fields: ${fields.join(",") || "none"}; headers: ${seen.join(",")}`);
       return closed(res, 403);
     }
     const session = sessions.get(id);
