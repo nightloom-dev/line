@@ -6,7 +6,7 @@ import { missionFor, type Bill } from "./billStore";
 import { Bills } from "./Bills";
 import { LiveCall } from "./LiveCall";
 import { customer, Mission, missions, type CallPlan } from "./Mission";
-import { Practice, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
+import { Practice, personaFor, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
 import { TextThread } from "./TextThread";
@@ -55,7 +55,10 @@ export function App() {
     return () => removeEventListener("hashchange", follow);
   }, []);
 
-  if (view.at === "practice") return <Practice speed={speed} onExit={toMission} />;
+  if (view.at === "practice")
+    return (
+      <Practice speed={speed} persona={live && mission.plan ? personaFor(mission.business, mission.plan) : undefined} onExit={toMission} />
+    );
   if (view.at === "shared") return <SharedResult result={view.result} onTry={() => setView({ at: "practice" })} />;
   if (view.at === "bills")
     return (

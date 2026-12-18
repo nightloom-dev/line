@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { practiceLog } from "../call/client";
 import type { ServerEvent } from "@line/contract";
-import { Practice, practiceResult, readShared, shareLink, SharedResult, type PracticeResult } from "./Practice";
+import { personaFor, Practice, practiceResult, readShared, shareLink, SharedResult, type PracticeResult } from "./Practice";
 
 afterEach(() => {
   cleanup();
@@ -122,5 +122,36 @@ describe("Practice", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("This practice link is broken. Your turn.");
     expect(screen.queryByRole("article")).toBeNull();
     expect(screen.getByRole("button", { name: "Try it yourself" })).toBeTruthy();
+  });
+});
+
+describe("live practice", () => {
+  it("starts the AI operator on the call service and shows a summary that names no final price", () => {
+    const sockets: { sent: string[]; onopen?: () => void; onmessage?: (m: { data: string }) => void }[] = [];
+    class FakeSocket {
+      static OPEN = 1;
+      readyState = 1;
+      sent: string[] = [];
+      onopen?: () => void;
+      onmessage?: (m: { data: string }) => void;
+      constructor() {
+        sockets.push(this);
+      }
+      send(data: string) {
+        this.sent.push(data);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", FakeSocket);
+    const persona = personaFor("Brightwave Internet", { name: "Internet 500", price: 89 });
+    expect(persona).toEqual({ company: "Brightwave Internet", product: "Internet 500", price: 89, floor: 55, style: "friendly but firm" });
+    render(<Practice persona={persona} onExit={() => {}} />);
+    const ws = sockets.at(-1)!;
+    act(() => ws.onopen!());
+    expect(JSON.parse(ws.sent[0]!)).toEqual({ type: "start", practice: persona });
+    act(() => ws.onmessage!({ data: JSON.stringify({ type: "summary", openui: 'root = Summary("No deal today")', at: 1 }) }));
+    expect(screen.getByText("No final price this time.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Practice again/ })).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });
