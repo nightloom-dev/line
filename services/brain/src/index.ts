@@ -243,7 +243,9 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   if (c.kind === "Choice" && action === "choose") {
     if (!value || !c.props.options.includes(value)) return { refused: "Not an option on the card" };
     // Choosing anything but a "no" agrees to the question too ("Do you want the 2-year contract?" → "Yes").
-    return checked(`${spoken(value)}, please.`, /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) ? [asStatement(c.props.question)] : [], m);
+    // An either/or question is answered by the option itself, which is always checked.
+    const yes = /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) || (affirms.test(value) && !/\bor\b/i.test(c.props.question));
+    return checked(`${spoken(value)}, please.`, yes ? [asStatement(c.props.question)] : [], m);
   }
   if (c.kind === "DeadEnd") {
     if (action === "retention") return { text: "I understand. Could you transfer me to the retention or loyalty team, please?" };
@@ -253,19 +255,22 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   return { refused: `No line for "${action}" on a ${c.kind} card` };
 }
 
-const SayOut = z.object({ crosses: z.string().nullable(), line: z.string() });
+// `offered` comes first so the model reads the business's last turn before it decides; it is never used.
+const SayOut = z.object({ offered: z.string(), crosses: z.string().nullable(), line: z.string() });
 const sayFormat = zodOutputFormat(SayOut);
 const label = (redLine: string) => redLine.replace(/-/g, " ");
 
-const saySystem = (m: Mission) => `You are Line, an AI assistant on a phone call with ${m.business} on behalf of ${m.customer}. The customer typed what Line should say next. Decide first, then write. Return JSON:
-- crosses: if saying it would agree to, request or accept anything a red line forbids, would claim to be human, or would speak as the customer (Line speaks for them, never as them), a short reason that names the red line, e.g. "Red line: no new contract". Else null.
+const saySystem = (m: Mission) => `You are Line, an AI assistant on a phone call with ${m.business} on behalf of ${m.customer}. The customer typed what Line should say next. Read, decide, then write. Return JSON:
+- offered: what the business last offered or asked, in under 15 words, and whether it includes anything a red line forbids ("$58 a month, no contract: nothing forbidden").
+- crosses: a short reason that names the rule, e.g. "Red line: no new contract", only if saying it would (a) commit the customer to something a red line forbids, (b) claim that Line is human, or (c) speak as the customer in the first person (Line speaks for them, never as them). Else null.
 - line: Line's next spoken line, 1-2 short sentences, polite and firm. "" when crosses is set.
+A red line names what the customer must not end up with: "no contract" means the customer must not sign or accept a contract. These never cross: declining the forbidden thing, saying the customer does not want it, asking a question about it, a counter-offer, and accepting an offer the business described as free of it (an offer "with no contract" is safe under "no contract"). A plain yes crosses only when the business's last offer includes the forbidden thing. How long a price lasts ("for twelve months", "a 12-month promo") is a term, not a contract: only an explicit contract, commitment or agreement counts, and "no contract" from the business settles it.
 Agree to nothing beyond what the customer typed. Never invent personal data (account numbers, PINs, addresses, dates of birth, card numbers): use only what the customer typed or the known facts.
 Red lines: ${m.redLines.map(label).join("; ") || "none"}.`;
 
 // A question read as what a "yes" to it agrees to.
 const asStatement = (q: string) => q.replace(/\?/g, ".");
-const affirms = /\b(?:yes|yeah|yep|sure|ok(?:ay)?|alright|all right|deal|agreed|perfect|great|absolutely|definitely|of course|fine|sounds good|that works|works for me|let's do it|let's go with|go ahead|please do|i'll take|we'll take|i accept|we accept)\b/i;
+const affirms = /\b(?:yes|yeah|yep|sure|ok(?:ay)?|alright|all right|deal|agreed|perfect|great|absolutely|definitely|of course|fine|sounds good|that works|works for me|acceptable|let's do|let's go with|go with|go ahead|please do|i'll take|we'll take|i accept|we accept|count (?:me|us) in|put (?:me|us) down|sign (?:me|us) up)\b/i;
 
 /**
  * Text the user typed → the line Line says, or why not. The model checks it first (`crosses`), then the code
@@ -280,12 +285,12 @@ export async function lineForSay(m: Mission, transcript: Turn[], text: string): 
     sayFormat,
     true,
   );
-  const out = SayOut.safeParse(json(raw));
+  const out = SayOut.partial({ offered: true }).safeParse(json(raw));
   if (!out.success) return { refused: "No line from the model" };
   if (out.data.crosses?.trim()) return { refused: out.data.crosses.trim() };
   // The model may still wrap its line in quotes or prefix it with a speaker.
   const line = straight(out.data.line).replace(/^\s*line\s*:\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
-  if (!line) return { refused: "No line from the model" };
+  if (!/\w/.test(line)) return { refused: "No line from the model" };
   // Prose about refusing or red lines is never spoken, whatever the model marked.
   if (/\brefus|\bred[- ]lines?\b/i.test(line)) return { refused: "Refused" };
   // Numbers of 4+ digits must come from the user, the facts or the call, never from the model.
