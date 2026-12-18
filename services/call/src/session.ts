@@ -19,13 +19,13 @@ type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
 
 // The same statement in other words ("Internet 500 is $89 a month" / "Internet 500 plan currently $89 a month"):
-// the same numbers and at least half of the words. ponytail: word overlap, not meaning.
+// every word that only one of them has is filler (or in `ignore`, the business's name). A number, a negation,
+// a date or a name is never filler, so a reversal ("not in stock") is always a new fact.
+const filler = new Set("a an the is are was it its s currently current now today right plan price priced rate cost costs per month mo monthly at of for on".split(" "));
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]+|\d+(?:\.\d+)?/g) ?? []);
-export function sameFact(a: string, b: string): boolean {
-  const [x, y] = [words(a), words(b)];
-  const numbers = (w: Set<string>) => [...w].filter((t) => /\d/.test(t)).sort().join();
-  const shared = [...x].filter((t) => y.has(t)).length;
-  return numbers(x) === numbers(y) && shared / (x.size + y.size - shared) >= 0.5;
+export function sameFact(a: string, b: string, ignore = ""): boolean {
+  const [x, y, skip] = [words(a), words(b), words(ignore)];
+  return [...x, ...y].every((t) => filler.has(t) || skip.has(t) || (x.has(t) && y.has(t)));
 }
 
 /** What ConversationRelay sends us (twilio.com: ConversationRelay WebSocket messages); others are ignored. */
@@ -115,7 +115,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (ended) return;
         if (heard.state) setState(heard.state);
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
-        heard.facts.filter((f) => !facts.some((known) => sameFact(known, f))).forEach(addFact);
+        const business = mission?.business;
+        heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
         if (heard.card) show(heard.card);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
