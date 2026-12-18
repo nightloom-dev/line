@@ -59,6 +59,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let ended = false;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let longestPartial = 0; // words in the longest partial prompt of the turn being heard
+  let lastHold = 0; // when Line last said a hold phrase
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
@@ -97,10 +98,16 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     const p = persona;
     if (answer) turn(() => brain.operatorReply(p, [...transcript]));
   };
+  /** A hold phrase, unless one was said in the last few seconds: a silent card and a failed step can coincide. */
+  const hold = () => {
+    if (ended || Date.now() - lastHold < 5000) return;
+    lastHold = Date.now();
+    speak(brain.holdPhrase(), { answer: false });
+  };
   /** The brain threw (network, auth, rate limit): stall once and keep the call going. */
   const stall = (error: unknown) => {
     console.error("call: the brain failed", error instanceof Error ? error.message : error);
-    if (!ended) speak(brain.holdPhrase(), { answer: false });
+    hold();
   };
 
   /** The other side finished a turn: show it, let the brain read it, then show what it found. */
@@ -117,6 +124,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const m = mission;
         const heard = await brain.hear(m, before, text).catch((error) => {
           stall(error);
+          if (ended) return;
           return brain.hear(m, before, text, true).catch((again) => {
             console.error("call: the brain failed twice on one turn", again instanceof Error ? again.message : again);
           });
@@ -141,7 +149,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     // SPEC §5: no tap within 3 s → a hold phrase, once per card.
     // ponytail: live calls only, the practice operator never hangs up on silence.
     clearTimeout(holdTimer);
-    if (!persona) holdTimer = setTimeout(() => !ended && speak(brain.holdPhrase()), holdMs);
+    if (!persona) holdTimer = setTimeout(hold, holdMs);
   };
 
   /** A tap or free text became a line: speak it, or show why Line will not say it. */
