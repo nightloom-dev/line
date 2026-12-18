@@ -23,7 +23,7 @@ export async function hear(_m: Mission, _transcript: Turn[], utterance: string):
   };
 }
 
-export async function lineForTap(_m: Mission, _t: Turn[], _card: Card, action: string, value?: string): Promise<Line> {
+export async function lineForTap(_m: Mission, _t: Turn[], _card: Card, action: string, value?: string | number): Promise<Line> {
   if (action === "accept") return { text: "Yes, let's do that." };
   if (action === "counter") return { text: `Could you do ${value} dollars a month?` };
   return { text: value === undefined ? action : `${action}: ${value}` };

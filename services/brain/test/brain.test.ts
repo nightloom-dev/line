@@ -1,5 +1,5 @@
 import { createLibrary, createParser, defineComponent } from "@openuidev/lang-core";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardProps, readCard } from "../src/cards.ts";
 import {
@@ -345,7 +345,7 @@ describe("review fixes", () => {
       })(),
       new URL("apps/web/src/cards/contract.ts", root),
     ];
-    const source = candidates.map((u) => readFileSync(u, "utf8")).find((s) => /OfferProps = z\.object\(/.test(s))!;
+    const source = candidates.filter((u) => existsSync(u)).map((u) => readFileSync(u, "utf8")).find((s) => /OfferProps = z\.object\(/.test(s))!;
     for (const kind of Object.keys(cardProps)) {
       const body = new RegExp(String.raw`${kind}Props = z\.object\(\{([\s\S]*?)\n\}\)`).exec(source)![1]!;
       expect([...body.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), kind).toEqual(Object.keys(cardProps[kind as keyof typeof cardProps].shape));

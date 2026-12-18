@@ -34,7 +34,7 @@ const brain = {
     if (!price) return { state: "human", facts: [] };
     return { state: "human", facts: [`Offer: $${price}/mo`], card: { id: `offer-${price}`, openui: `root = Offer("Internet 500", ${price})` } };
   }),
-  lineForTap: vi.fn(async (_m: unknown, _t: Turn[], _c: Card, action: string, value?: string) =>
+  lineForTap: vi.fn(async (_m: unknown, _t: Turn[], _c: Card, action: string, value?: string | number) =>
     action === "accept"
       ? { refused: "Accepting needs a new contract, which is a red line" }
       : action === "send"
