@@ -43,6 +43,9 @@ const fromHash = (hash: string): View => {
  * Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text;
  * Bills → Renegotiate → the same Mission, built for that bill; Mission → Practice → result → share link.
  */
+/** A permission the user may turn on ("may-…"), as opposed to a prohibition. */
+const permission = (r: { id: string }) => r.id.startsWith("may-");
+
 export function App() {
   const [view, setView] = useState<View>(() => fromHash(location.hash));
   const [bill, setBill] = useState<Bill>(); // the bill being renegotiated, if any
@@ -60,8 +63,10 @@ export function App() {
       <Practice
         speed={speed}
         persona={live && mission.plan ? personaFor(mission.business, mission.plan) : undefined}
-        // ponytail: the mission's default target, not the slider's current value (that lives in Mission).
+        // ponytail: the mission's default target and red lines, not what the user set on the Mission screen
+        // (that state lives in Mission).
         target={mission.target?.value}
+        redLines={mission.redLines.filter((r) => r.on && !permission(r)).map((r) => r.label)}
         onExit={toMission}
       />
     );
@@ -126,7 +131,6 @@ type CallFlowProps = {
  */
 const startEvent = (mission: Mission, business: string, phone: string, plan: CallPlan): Start => {
   const on = mission.redLines.filter((r) => plan.redLines.includes(r.id));
-  const permission = (r: { id: string }) => r.id.startsWith("may-");
   return {
     type: "start",
     mission: {

@@ -94,11 +94,13 @@ type Props = {
   persona?: Persona;
   /** The mission's target price: the operator's offers get counter buttons from it. */
   target?: number;
+  /** The mission's red lines, as labels: the practice refuses to cross them like a real call. */
+  redLines?: string[];
   onExit: () => void;
 };
 
 /** Practice: the live-call screen against an AI operator with a hidden floor, then a result to share. */
-export function Practice({ speed = 1, persona, target, onExit }: Props) {
+export function Practice({ speed = 1, persona, target, redLines, onExit }: Props) {
   const [round, setRound] = useState(0); // Practice again starts the next round
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const [moves, setMoves] = useState(0);
@@ -110,10 +112,10 @@ export function Practice({ speed = 1, persona, target, onExit }: Props) {
     // With ?live the brain plays the operator over /ws/call/:id. ponytail: otherwise the recorded practice
     // plays (always the $89 internet bill, the same path whatever the user taps), as it does in the e2e.
     const c = (call.current = persona
-      ? connectCall(crypto.randomUUID(), { type: "start", practice: persona, target }, onEvent)
+      ? connectCall(crypto.randomUUID(), { type: "start", practice: persona, target, redLines }, onEvent)
       : replayCall(practiceLog, onEvent, speed));
     return () => c.close();
-  }, [round, speed, target, persona && JSON.stringify(persona)]); // the parent builds a new persona object each render
+  }, [round, speed, target, redLines?.join("|"), persona && JSON.stringify(persona)]); // the parent builds a new persona object each render
   const send = (event: ClientEvent) => {
     if (event.type === "tap") setMoves((n) => n + 1);
     call.current?.send(event);

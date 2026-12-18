@@ -18,6 +18,16 @@ type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
 type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
 
+// The same statement in other words ("Internet 500 is $89 a month" / "Internet 500 plan currently $89 a month"):
+// every word that only one of them has is filler (or in `ignore`, the business's name). A number, a negation,
+// a date or a name is never filler, so a reversal ("not in stock") is always a new fact.
+const filler = new Set("a an the is are was it its s currently current now today right plan price priced rate cost costs per month mo monthly at of for on".split(" "));
+const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]+|\d+(?:\.\d+)?/g) ?? []);
+export function sameFact(a: string, b: string, ignore = ""): boolean {
+  const [x, y, skip] = [words(a), words(b), words(ignore)];
+  return [...x, ...y].every((t) => filler.has(t) || skip.has(t) || (x.has(t) && y.has(t)));
+}
+
 /** What ConversationRelay sends us (twilio.com: ConversationRelay WebSocket messages); others are ignored. */
 const RelayMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setup"), callSid: z.string().optional() }),
@@ -105,7 +115,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (ended) return;
         if (heard.state) setState(heard.state);
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
-        heard.facts.forEach(addFact);
+        const business = mission?.business;
+        heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
         if (heard.card) show(heard.card);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
@@ -143,7 +154,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         customer: "a customer",
         // Counter buttons need a target; never the floor, which would put the hidden price on a button.
         target: event.target ?? Math.round(persona.price * 0.5),
-        redLines: [],
+        redLines: event.redLines ?? [],
         facts: [],
       };
       setState("human");

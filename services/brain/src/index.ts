@@ -129,7 +129,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
   InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
   DeadEnd: the business refuses or cannot help with the goal.
-  No card for greetings, small talk, menus, hold, "let me check", or questions answered by the goal.
+  No card for greetings, small talk, menus, hold, "let me check", questions answered by the goal, or the business confirming what Line just accepted.
 Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
 
 const plain = (s: string) => s.trim().replace(/[.\s]+$/, "").toLowerCase();
