@@ -480,3 +480,15 @@ describe("accept line", () => {
     expect(plain).toHaveProperty("text", "That works: Internet 500 at $73 a month. Please apply it, and could you give me a confirmation number?");
   });
 });
+
+describe("contract flag", () => {
+  const offer = { kind: "Offer", title: "Internet 500", price: 74, term: "24 months", contract: true, afterPromo: null, leverage: null };
+  it("is kept only when the business named a contract", async () => {
+    answer({ state: "human", press: null, step: null, facts: [], card: offer });
+    const loose = await hear(mission, [], "The best I can do is $74 a month, and with a two-year term I can look at taking it lower.");
+    expect(loose.card?.openui).toContain('74, "24 months", null');
+    answer({ state: "human", press: null, step: null, facts: [], card: offer });
+    const firm = await hear(mission, [], "I can do $74 a month if you sign a two-year agreement.");
+    expect(firm.card?.openui).toContain('74, "24 months", true');
+  });
+});
