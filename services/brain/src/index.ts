@@ -243,7 +243,9 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   if (c.kind === "Choice" && action === "choose") {
     if (!value || !c.props.options.includes(value)) return { refused: "Not an option on the card" };
     // Choosing anything but a "no" agrees to the question too ("Do you want the 2-year contract?" → "Yes").
-    return checked(`${spoken(value)}, please.`, /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) ? [asStatement(c.props.question)] : [], m);
+    // An either/or question is answered by the option itself, which is always checked.
+    const yes = /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) || (affirms.test(value) && !/\bor\b/i.test(c.props.question));
+    return checked(`${spoken(value)}, please.`, yes ? [asStatement(c.props.question)] : [], m);
   }
   if (c.kind === "DeadEnd") {
     if (action === "retention") return { text: "I understand. Could you transfer me to the retention or loyalty team, please?" };
@@ -268,7 +270,7 @@ Red lines: ${m.redLines.map(label).join("; ") || "none"}.`;
 
 // A question read as what a "yes" to it agrees to.
 const asStatement = (q: string) => q.replace(/\?/g, ".");
-const affirms = /\b(?:yes|yeah|yep|sure|ok(?:ay)?|alright|all right|deal|agreed|perfect|great|absolutely|definitely|of course|fine|sounds good|that works|works for me|let's do it|let's go with|go ahead|please do|i'll take|we'll take|i accept|we accept)\b/i;
+const affirms = /\b(?:yes|yeah|yep|sure|ok(?:ay)?|alright|all right|deal|agreed|perfect|great|absolutely|definitely|of course|fine|sounds good|that works|works for me|acceptable|let's do|let's go with|go with|go ahead|please do|i'll take|we'll take|i accept|we accept|count (?:me|us) in|put (?:me|us) down|sign (?:me|us) up)\b/i;
 
 /**
  * Text the user typed → the line Line says, or why not. The model checks it first (`crosses`), then the code
@@ -288,7 +290,7 @@ export async function lineForSay(m: Mission, transcript: Turn[], text: string): 
   if (out.data.crosses?.trim()) return { refused: out.data.crosses.trim() };
   // The model may still wrap its line in quotes or prefix it with a speaker.
   const line = straight(out.data.line).replace(/^\s*line\s*:\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
-  if (!line) return { refused: "No line from the model" };
+  if (!/\w/.test(line)) return { refused: "No line from the model" };
   // Prose about refusing or red lines is never spoken, whatever the model marked.
   if (/\brefus|\bred[- ]lines?\b/i.test(line)) return { refused: "Refused" };
   // Numbers of 4+ digits must come from the user, the facts or the call, never from the model.

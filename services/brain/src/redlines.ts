@@ -7,7 +7,7 @@
 const topics: { redLine: RegExp; topic: string }[] = [
   { redLine: /contract|commitment/i, topic: String.raw`(?:contracts?|commitments?|(?:term )?agreements?|commit to|lock(?:ed)? (?:me |it |that )?in|\d+-(?:year|month) term)` },
   { redLine: /auto[- ]?pay|automatic pay/i, topic: String.raw`(?:auto[- ]?pay|automatic (?:payments?|billing)|auto[- ]?bill(?: ?pay)?|auto[- ]?debit|recurring payments?)` },
-  { redLine: /bundle|add[- ]?ons?/i, topic: String.raw`(?:bundles?|add[- ]?ons?|packages?)` },
+  { redLine: /bundle|add[- ]?ons?/i, topic: String.raw`(?:bundles?|add[- ]?ons?|packages?|tv|television|home phone|landline|phone line)` },
   {
     redLine: /\b(?:orders?|purchases?|buy)\b|hold[- ]only/i,
     topic: String.raw`(?:order(?:ed|ing)?|purchas(?:e|ed|ing)|buy(?:ing)?|bought|sell|charge|ring (?:it|that|them) up|check ?out)`,

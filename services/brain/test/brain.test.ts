@@ -436,3 +436,38 @@ describe("review round 2", () => {
     expect(redLineHit(["Quick question: does it need a contract?"], R)).toBeUndefined();
   });
 });
+
+describe("review round 3", () => {
+  const web: Mission = { ...mission, redLines: ["no-contract", "no-bundle"] };
+  const agent = (text: string) => [{ speaker: "agent" as const, text }];
+
+  it("TV or a phone line without the word bundle is still a bundle", async () => {
+    for (const offer of ['Offer("Internet 500 + TV", 70, "12 months", false)', 'Offer("Internet 500 with TV and phone line", 80, "12 months", false)'])
+      expect(await lineForTap(web, [], card(`root = ${offer}`), "accept"), offer).toHaveProperty("refused");
+    const extras = card('root = Choice("Any extras?", ["Add TV for $10", "No extras"])');
+    expect(await lineForTap(web, [], extras, "choose", "Add TV for $10")).toHaveProperty("refused");
+    expect(await lineForTap(web, [], extras, "choose", "No extras")).toHaveProperty("text");
+    for (const fine of ["No TV or phone bundle, please.", "I don't want the TV bundle.", "Alex doesn't want TV."])
+      expect(redLineHit([fine], web.redLines), fine).toBeUndefined();
+  });
+
+  it("a yes-like option agrees to the question; an either/or option does not", async () => {
+    const contract = card('root = Choice("Should I put you on the two-year contract to get $50?", ["Go ahead", "Not now"])');
+    expect(await lineForTap(web, [], contract, "choose", "Go ahead")).toHaveProperty("refused");
+    expect(await lineForTap(web, [], contract, "choose", "Not now")).toHaveProperty("text");
+    const autopay = card('root = Choice("Can I set up autopay to get the $50 rate?", ["Sounds good", "No"])');
+    expect(await lineForTap({ ...mission, redLines: ["no autopay"] }, [], autopay, "choose", "Sounds good")).toHaveProperty("refused");
+    const either = card('root = Choice("Month-to-month at $65, or the 2-year contract at $50?", ["Month-to-month at $65 sounds good", "2-year contract at $50"])');
+    expect(await lineForTap(web, [], either, "choose", "Month-to-month at $65 sounds good")).toHaveProperty("text");
+  });
+
+  it("more ways of agreeing in typed text are checked against the offer", async () => {
+    const t = agent("I can do $50 a month if you sign a two-year contract.");
+    for (const line of ["That's acceptable.", "We'll go with that offer.", "Count me in.", "Let's do the two-year plan."]) {
+      answer({ crosses: null, line });
+      expect(await lineForSay(web, t, "..."), line).toHaveProperty("refused");
+    }
+    answer({ crosses: null, line: "'" });
+    expect(await lineForSay(web, [], "...")).toHaveProperty("refused");
+  });
+});
