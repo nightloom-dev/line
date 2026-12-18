@@ -129,7 +129,8 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
           {target !== undefined && ` · target $${target}/mo`}
         </p>
         <h1>
-          {business}, <em>{status === "human" ? `with ${who}.` : headlines[status]}</em>
+          {/* Until the agent's name is known, "with <the business>" would only repeat the business. */}
+          {business}, <em>{status === "human" ? (agent ? `with ${who}.` : "on the line.") : headlines[status]}</em>
         </h1>
       </header>
       {practice ? <PracticeNote recorded={sample} /> : sample && <SampleNote />}
