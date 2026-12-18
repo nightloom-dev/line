@@ -18,6 +18,16 @@ type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
 type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
 
+// The same statement in other words ("Internet 500 is $89 a month" / "Internet 500 plan currently $89 a month"):
+// the same numbers and at least half of the words. ponytail: word overlap, not meaning.
+const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]+|\d+(?:\.\d+)?/g) ?? []);
+export function sameFact(a: string, b: string): boolean {
+  const [x, y] = [words(a), words(b)];
+  const numbers = (w: Set<string>) => [...w].filter((t) => /\d/.test(t)).sort().join();
+  const shared = [...x].filter((t) => y.has(t)).length;
+  return numbers(x) === numbers(y) && shared / (x.size + y.size - shared) >= 0.5;
+}
+
 /** What ConversationRelay sends us (twilio.com: ConversationRelay WebSocket messages); others are ignored. */
 const RelayMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setup"), callSid: z.string().optional() }),
@@ -105,7 +115,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (ended) return;
         if (heard.state) setState(heard.state);
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
-        heard.facts.forEach(addFact);
+        heard.facts.filter((f) => !facts.some((known) => sameFact(known, f))).forEach(addFact);
         if (heard.card) show(heard.card);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
