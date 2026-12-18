@@ -29,7 +29,7 @@ export function practiceResult(events: ServerEvent[], moves: number): PracticeRe
 export const RESULT_HASH = "#practice-result";
 
 /** The share link: the result's three figures and nothing else (no name, no number, no transcript). */
-export const shareLink = (r: PracticeResult, origin = location.origin) =>
+export const shareLink = (r: PracticeResult, origin = location.origin + import.meta.env.BASE_URL.replace(/\/$/, "")) =>
   `${origin}/${RESULT_HASH}?${new URLSearchParams({ from: String(r.start), to: String(r.final), moves: String(r.moves) })}`;
 
 const price = z.string().regex(/^\d{1,5}(\.\d{1,2})?$/).transform(Number);

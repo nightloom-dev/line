@@ -63,6 +63,10 @@ npm run e2e                # Playwright
 
 Open `http://localhost:5281`. Without any keys the web plays a recorded sample call, so you can try the cards and taps straight away.
 
+### A static demo page
+
+`npm run build:demo -w @line/web` makes a page that runs with no services behind it: the sample calls replay, and the screens that need the tools service (Scout, texts, letters, emails) run on made-up data that says so. Serve `apps/web/dist` as plain files; under a path prefix, add `-- --base=/prefix/`.
+
 ### Talk to it: a call on the browser line
 
 You play the business; Line calls you in a browser tab.
