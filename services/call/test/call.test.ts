@@ -26,7 +26,8 @@ const mission = {
 
 const brain = {
   ...stub,
-  hear: vi.fn(async (_m: unknown, _t: Turn[], said: string): Promise<Heard> => {
+  hear: vi.fn(async (_m: unknown, _t: Turn[], said: string, patient?: boolean): Promise<Heard> => {
+    if (said.includes("slow model") && !patient) throw new Error("timed out after 3s");
     if (said.includes("press 2")) return { state: "menu", menu: { digits: "2", step: "pressed 2 — billing" }, facts: [] };
     if (said.includes("accept this offer")) return { state: "human", menu: { digits: "1", step: "press 1 to accept" }, facts: [] };
     if (said.includes("rate limit")) throw new Error("429 rate limited");
@@ -148,6 +149,7 @@ it("places the call over REST and answers with the ConversationRelay TwiML", asy
   expect(twiml).toContain('<ConversationRelay url="wss://line.example/relay/00000000-0000-4000-8000-000000000001"');
   expect(twiml).toContain('welcomeGreeting="Hi, this is an AI assistant calling on behalf of Alex Rivera.');
   expect(twiml).toContain('dtmfDetection="true"');
+  expect(twiml).toContain('reportInputDuringAgentSpeech="any"'); // what is said over Line still reaches us
   expect(twiml).toContain('welcomeGreetingInterruptible="none"'); // the AI and recording disclosure is heard whole
 });
 
@@ -281,6 +283,17 @@ it("says the hold phrase once when the brain throws, and the call goes on", asyn
     stub.openingLine(mission),
     stub.holdPhrase(),
   ]);
+});
+
+it("hears the same words once more after the brain failed, so a slow model does not lose an offer", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-00000000001a");
+  relay.send({ type: "prompt", voicePrompt: "A slow model test: I can offer $61 a month.", last: true });
+  await web.until(has("card"));
+  await relay.until(has("text"));
+  expect(web.got.find((e) => e.type === "card")).toMatchObject({ id: "offer-61" });
+  expect(relay.got).toEqual([{ type: "text", token: stub.holdPhrase(), last: true }]); // the stall, once
+  expect(brain.hear.mock.calls.filter(([, , said]) => said.includes("$61")).map(([, , , patient]) => Boolean(patient))).toEqual([false, true]);
 });
 
 it("survives an oversized message and a malformed request path", async () => {

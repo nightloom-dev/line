@@ -2,7 +2,7 @@
 
 A library, hosted in process by `services/call`. One entry, `services/brain/src/index.ts`. It turns what the business says into facts, menu presses and a card for the user, turns the user's tap or typed text into the line Line says, writes the call summary, and plays the practice operator.
 
-The model is `claude-haiku-5-5` through `@anthropic-ai/sdk`, one short call per step: no thinking, effort `low`, small `max_tokens`, structured JSON output where there are slots. `hear` and `lineForSay` time out after 3 s with no retry; the summary and the operator get 10 s and one retry. The key is `ANTHROPIC_API_KEY` from the repo root `.env` (the host process loads it). The model fills slots; code writes the OpenUI Lang, so every card has the web's exact syntax, component names and argument order.
+The model is `claude-haiku-5-5` through `@anthropic-ai/sdk`, one short call per step: no thinking, effort `low`, small `max_tokens`, structured JSON output where there are slots. `hear` and `lineForSay` time out after 3 s with no retry (`hear` takes a `patient` flag for the caller's second try at the same words, 8 s); the summary and the operator get 10 s and one retry. The key is `ANTHROPIC_API_KEY` from the repo root `.env` (the host process loads it). The model fills slots; code writes the OpenUI Lang, so every card has the web's exact syntax, component names and argument order.
 
 ```sh
 npm test         # vitest with a mocked model client; no network

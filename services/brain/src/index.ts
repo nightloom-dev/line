@@ -36,10 +36,11 @@ async function ask(
   user: string,
   maxTokens: number,
   format?: Anthropic.JSONOutputFormat,
-  live = false,
+  live: boolean | "patient" = false,
 ): Promise<string> {
   client ??= new Anthropic();
-  // Live-call steps (hear, typed text) fail fast so the caller can stall with a hold phrase; the rest may wait.
+  // Live-call steps (hear, typed text) fail fast so the caller can stall with a hold phrase; the second try
+  // at the same words ("patient") and everything else may wait.
   const res = await client.messages.create({
     model,
     max_tokens: maxTokens,
@@ -47,7 +48,7 @@ async function ask(
     thinking: { type: "disabled" },
     output_config: format ? { effort: "low", format } : { effort: "low" },
     messages: [{ role: "user", content: user }],
-  }, live ? { timeout: 3_000, maxRetries: 0 } : { timeout: 10_000, maxRetries: 1 });
+  }, live === true ? { timeout: 3_000, maxRetries: 0 } : live ? { timeout: 8_000, maxRetries: 0 } : { timeout: 10_000, maxRetries: 1 });
   return (res.content ?? []).flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 }
 
@@ -159,13 +160,13 @@ function cardFrom(m: Mission, raw: unknown, utterance = ""): Card | undefined {
 }
 
 /** What the business just said (one final utterance) → the call state, a menu press, new facts and maybe a card. */
-export async function hear(m: Mission, transcript: Turn[], utterance: string): Promise<Heard> {
+export async function hear(m: Mission, transcript: Turn[], utterance: string, patient = false): Promise<Heard> {
   const text = await ask(
     hearSystem,
     `${missionText(m)}\n\nTranscript:\n${transcriptText(transcript)}\n\nThe business just said: ${JSON.stringify(utterance)}`,
     400,
     heardFormat,
-    true,
+    patient ? "patient" : true,
   );
   const out = json(text);
   if (!out) {

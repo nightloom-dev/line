@@ -155,6 +155,7 @@ describe("LiveCall", () => {
     await settle();
     expect(screen.getByRole("button", { name: "12-speed, $89" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Join the call" }));
+    expect(screen.getByRole("button", { name: "Joining is not built yet" }).matches(":disabled")).toBe(true); // no false "Joined"
     fireEvent.click(screen.getByRole("button", { name: "Hang up" }));
     expect(send.mock.calls.map(([e]) => e)).toEqual([{ type: "join" }, { type: "hangup" }]);
 
