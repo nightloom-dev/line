@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sampleLogs } from "../call/client";
 import type { ServerEvent } from "../cards/contract";
 import { ToolsError, Unreachable, type Tools } from "../tools/client";
+import { Bills } from "./Bills";
+import { loadBills, missionFor, saveBills } from "./billStore";
 import { HOLD_PHRASE_MS, LiveCall } from "./LiveCall";
 import { Mission, missions } from "./Mission";
 import { compare, Scout, statusLabel } from "./Scout";
@@ -168,6 +170,24 @@ describe("Summary", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it("after a call for a saved bill, saves the new price and promo end back to it", async () => {
+    localStorage.clear();
+    const bill = { id: "b1", name: "Internet 500", provider: "Brightwave Internet", price: 89, promoEnds: "2026-10-31" };
+    saveBills([bill, { id: "b2", name: "Gym", provider: "Ironside", price: 35 }]);
+    const onSaveBill = vi.fn();
+    render(<Summary events={sample("internet-bill")} business="Brightwave Internet" bill={bill} onSaveBill={onSaveBill} sample onDone={() => {}} />);
+    const form = within(screen.getByRole("form", { name: "Save to your bill" }));
+    expect(form.getByText(/^Sample call: these are the sample's figures/)).toBeTruthy();
+    // From the summary: $50 a month; the reminder (Dec 14, 2027) is two weeks before the promo ends.
+    expect((form.getByLabelText("New monthly price, $") as HTMLInputElement).value).toBe("50");
+    expect((form.getByLabelText("New promo end") as HTMLInputElement).value).toBe("2027-12-28");
+    fireEvent.click(form.getByRole("button", { name: "Save to bill" }));
+    expect(form.getByRole("status").textContent).toBe("Saved: Internet 500 is now $50/mo on your bills.");
+    const saved = { ...bill, price: 50, promoEnds: "2027-12-28" };
+    expect(loadBills()).toEqual([saved, { id: "b2", name: "Gym", provider: "Ironside", price: 35 }]);
+    expect(onSaveBill).toHaveBeenCalledWith(saved);
+  });
+
   it("says plainly when the call was a sample", async () => {
     const { rerender } = render(<Summary events={sample("stock-check")} business="Riverside Cycles" sample onDone={() => {}} />);
     expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);
@@ -181,6 +201,72 @@ describe("Summary", () => {
     expect(await screen.findByText(/held until 6 pm today under Alex/)).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByRole("button", { name: /Remind me/ })).toBeNull();
+  });
+});
+
+describe("Bills", () => {
+  const ymd = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA"); // YYYY-MM-DD
+
+  it("adds, edits and removes bills, soonest promo end first, and Renegotiate opens that bill's Mission", () => {
+    localStorage.clear();
+    saveBills([{ id: "gym", name: "Gym", provider: "Ironside", price: 35, promoEnds: ymd(90) }]);
+    const onRenegotiate = vi.fn();
+    render(<Bills onRenegotiate={onRenegotiate} onBack={() => {}} />);
+    const form = within(screen.getByRole("complementary", { name: "Add a bill" }));
+    fireEvent.change(form.getByLabelText("Name"), { target: { value: "Internet 500" } });
+    fireEvent.change(form.getByLabelText("Provider"), { target: { value: "Brightwave Internet" } });
+    fireEvent.change(form.getByLabelText("Monthly price, $"), { target: { value: "89" } });
+    fireEvent.change(form.getByLabelText("Promo ends"), { target: { value: ymd(-3) } });
+    fireEvent.change(form.getByLabelText("Phone (optional)"), { target: { value: "555-0147" } });
+    fireEvent.click(form.getByRole("button", { name: "Add bill" }));
+    expect(form.getByRole("alert").textContent).toMatch(/^Phone: use a US or Canadian number/);
+    fireEvent.change(form.getByLabelText("Phone (optional)"), { target: { value: "(212) 555-0147" } });
+    fireEvent.click(form.getByRole("button", { name: "Add bill" }));
+    expect(form.queryByRole("alert")).toBeNull();
+
+    const items = () => within(screen.getByRole("list", { name: "Bills" })).getAllByRole("article");
+    expect(items().map((a) => a.getAttribute("aria-label"))).toEqual(["Internet 500, Brightwave Internet", "Gym, Ironside"]);
+    expect(screen.getByText("promo ended 3 days ago")).toBeTruthy();
+    expect(screen.getByText("promo ends in 90 days")).toBeTruthy();
+    expect(loadBills().find((b) => b.name === "Internet 500")).toMatchObject({ price: 89, phone: "+12125550147" });
+
+    fireEvent.click(within(items()[1]!).getByRole("button", { name: "Edit" }));
+    const edit = within(screen.getByRole("complementary", { name: "Edit bill" }));
+    fireEvent.change(edit.getByLabelText("Monthly price, $"), { target: { value: "29.5" } });
+    fireEvent.click(edit.getByRole("button", { name: "Save bill" }));
+    expect(screen.getByText("$29.50")).toBeTruthy();
+    expect(loadBills().find((b) => b.id === "gym")!.price).toBe(29.5);
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(within(items()[1]!).getByRole("button", { name: "Remove" }));
+    expect(items()).toHaveLength(2); // said no
+    fireEvent.click(within(items()[1]!).getByRole("button", { name: "Remove" }));
+    expect(items()).toHaveLength(1);
+    expect(loadBills().map((b) => b.name)).toEqual(["Internet 500"]);
+    confirm.mockRestore();
+
+    fireEvent.click(screen.getByRole("button", { name: "Renegotiate" }));
+    const bill = onRenegotiate.mock.calls[0]![0];
+    expect(bill).toMatchObject({ name: "Internet 500", provider: "Brightwave Internet", price: 89 });
+    cleanup();
+
+    // The Mission it opens: the bill's plan and price, a target below it, and the call carries that target.
+    const onCall = vi.fn();
+    render(<Mission mission={missionFor(bill)} onCall={onCall} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Renegotiate Internet 500 at Brightwave Internet.");
+    expect(screen.getByText("Promo ended 3 days ago")).toBeTruthy();
+    expect(screen.getByText("Your bills")).toBeTruthy(); // the plan's receipt
+    expect(screen.queryByText("What Line knows")).toBeNull(); // no leverage yet
+    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("71");
+    fireEvent.click(screen.getByRole("button", { name: "Call" }));
+    expect(onCall).toHaveBeenCalledWith({ target: 71, redLines: ["no-contract", "no-bundle"] });
+  });
+
+  it("an empty board says how it works", () => {
+    localStorage.clear();
+    render(<Bills onRenegotiate={() => {}} onBack={() => {}} />);
+    expect(screen.getByText(/No bills yet/)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Bills" })).toBeNull();
   });
 });
 

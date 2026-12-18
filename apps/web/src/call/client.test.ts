@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "../cards/contract";
-import { connectCall, parseEvent, replayCall, sampleLogs } from "./client";
+import { connectCall, parseEvent, practiceLog, replayCall, sampleLogs } from "./client";
 
 const lines = (...events: object[]) => events.map((e) => JSON.stringify(e)).join("\n");
 
@@ -42,7 +42,7 @@ describe("parseEvent", () => {
   });
 
   it("every line of the sample logs is valid", () => {
-    for (const log of Object.values(sampleLogs)) {
+    for (const log of [...Object.values(sampleLogs), practiceLog]) {
       for (const line of log.split("\n").filter(Boolean)) {
         const json = JSON.parse(line);
         if (json.type !== "tap") expect(parseEvent(line)).not.toBeNull();

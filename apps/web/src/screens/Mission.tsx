@@ -1,5 +1,5 @@
 import type { Address } from "@line/tools-api";
-import { MessageSquareText, MessagesSquare, Phone, Radar, Scale, Store } from "lucide-react";
+import { Dumbbell, MessageSquareText, MessagesSquare, Phone, Radar, ReceiptText, Scale, Store } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 import type { SampleName } from "../call/client";
@@ -114,10 +114,13 @@ type Props = {
   /** Text and Scout arrive with their own tasks; without a handler the button is off. */
   onText?: (plan: CallPlan) => void;
   onScout?: (plan: CallPlan) => void;
+  /** A rehearsal against an AI operator; only for a mission with a plan to bargain over. */
+  onPractice?: () => void;
+  onBills?: () => void;
 };
 
 /** Before the call: the goal, what Line knows, and the limits the user sets. */
-export function Mission({ mission: m, onCall, onText, onScout }: Props) {
+export function Mission({ mission: m, onCall, onText, onScout, onPractice, onBills }: Props) {
   const [target, setTarget] = useState(m.target?.value);
   const [redLines, setRedLines] = useState(() => new Set(m.redLines.filter((r) => r.on).map((r) => r.id)));
   const plan: CallPlan = { target, redLines: [...redLines] };
@@ -131,7 +134,14 @@ export function Mission({ mission: m, onCall, onText, onScout }: Props) {
   return (
     <main className="screen">
       <header className="screen-head">
-        <p className="eyebrow">Mission</p>
+        <div className="head-row">
+          <p className="eyebrow">Mission</p>
+          {onBills && (
+            <button className="link" onClick={onBills}>
+              <ReceiptText aria-hidden size={14} /> Bills
+            </button>
+          )}
+        </div>
         <h1>
           {m.goal} <em>at {m.business}.</em>
         </h1>
@@ -151,7 +161,7 @@ export function Mission({ mission: m, onCall, onText, onScout }: Props) {
               <ReceiptLine {...m.plan.receipt} />
             </article>
           )}
-          <h2 className="section-title">What Line knows</h2>
+          {m.leverage.length > 0 && <h2 className="section-title">What Line knows</h2>}
           <ul className="leverage">
             {m.leverage.map((item) => {
               const Icon = icons[item.kind];
@@ -206,6 +216,9 @@ export function Mission({ mission: m, onCall, onText, onScout }: Props) {
             </button>
             <button className="btn" disabled={!onScout} onClick={() => onScout?.(plan)}>
               <Radar aria-hidden size={15} /> Scout first
+            </button>
+            <button className="btn" disabled={!onPractice} onClick={onPractice}>
+              <Dumbbell aria-hidden size={15} /> Practice first
             </button>
           </div>
         </aside>

@@ -1,10 +1,12 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { ofType } from "../call/client";
-import { Card } from "../cards/Card";
-import type { ServerEvent, Tap } from "../cards/contract";
+import { Card, propsOf } from "../cards/Card";
+import { SummaryProps, type ServerEvent, type Tap } from "../cards/contract";
 import { Facts } from "../cards/FactList";
 import { httpTools, type Tools } from "../tools/client";
+import type { Bill } from "./billStore";
+import { SaveToBill } from "./Bills";
 import { FollowUp, type FollowUpKind } from "./FollowUp";
 import { factsOf, SampleNote } from "./LiveCall";
 import type { Mission } from "./Mission";
@@ -39,11 +41,14 @@ type Props = {
   tools?: Tools;
   /** The tools stand-in for development (FollowUp). */
   demo?: () => Promise<Tools>;
+  /** The saved bill this call renegotiated: the new price and promo end can go back to it. */
+  bill?: Bill;
+  onSaveBill?: (bill: Bill) => void;
   onDone: () => void;
 };
 
 /** After the call: the summary the brain wrote (OpenUI Lang) and every fact confirmed on the call. */
-export function Summary({ events, business, sample, contact, tools = httpTools, demo, onDone }: Props) {
+export function Summary({ events, business, sample, contact, tools = httpTools, demo, bill, onSaveBill = () => {}, onDone }: Props) {
   const [note, setNote] = useState<string>();
   const [followUp, setFollowUp] = useState<FollowUpKind>();
   const summary = events.findLast(ofType("summary"));
@@ -76,6 +81,9 @@ export function Summary({ events, business, sample, contact, tools = httpTools, 
             <p className="card-note" role="status">
               {note}
             </p>
+          )}
+          {bill && (
+            <SaveToBill bill={bill} summary={summary && propsOf(summary.openui, "Summary", SummaryProps)} sample={sample} onSaved={onSaveBill} />
           )}
           {followUp && (
             <FollowUp

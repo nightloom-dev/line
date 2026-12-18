@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent } from "../cards/contract";
 import { httpTools } from "../tools/client";
+import { missionFor, type Bill } from "./billStore";
+import { Bills } from "./Bills";
 import { LiveCall } from "./LiveCall";
 import { Mission, missions, type CallPlan } from "./Mission";
+import { Practice, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
 import { TextThread } from "./TextThread";
@@ -22,18 +25,52 @@ const loadDemo = import.meta.env.DEV ? () => import("../tools/demo").then((m) =>
 
 type View =
   | { at: "mission" }
+  | { at: "bills" }
+  | { at: "practice" }
+  | { at: "shared"; result?: PracticeResult }
   | { at: "scout"; plan: CallPlan }
   | { at: "text"; plan: CallPlan; phone: string }
   | { at: "call"; plan: CallPlan; business: string; contact?: Mission["contact"] };
 
-/** Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text. */
+// Links into the app: #bills opens the Bills board, #practice a practice, #practice-result?… a shared result.
+const fromHash = (hash: string): View => {
+  if (hash === "#bills" || hash === "#practice") return { at: hash.slice(1) as "bills" | "practice" };
+  if (hash.startsWith(RESULT_HASH)) return { at: "shared", result: readShared(hash) };
+  return { at: "mission" };
+};
+
+/**
+ * Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text;
+ * Bills → Renegotiate → the same Mission, built for that bill; Mission → Practice → result → share link.
+ */
 export function App() {
-  const [view, setView] = useState<View>({ at: "mission" });
-  const mission = missions[sample];
+  const [view, setView] = useState<View>(() => fromHash(location.hash));
+  const [bill, setBill] = useState<Bill>(); // the bill being renegotiated, if any
+  const mission = bill ? missionFor(bill) : missions[sample];
   const toMission = () => setView({ at: "mission" });
   const phone = mission.contact?.phone;
+  useEffect(() => {
+    const follow = () => setView(fromHash(location.hash));
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
 
-  if (view.at === "call") return <CallFlow {...view} onDone={toMission} />;
+  if (view.at === "practice") return <Practice speed={speed} onExit={toMission} />;
+  if (view.at === "shared") return <SharedResult result={view.result} onTry={() => setView({ at: "practice" })} />;
+  if (view.at === "bills")
+    return (
+      <Bills
+        onRenegotiate={(b) => {
+          setBill(b);
+          toMission();
+        }}
+        onBack={() => {
+          setBill(undefined);
+          toMission();
+        }}
+      />
+    );
+  if (view.at === "call") return <CallFlow {...view} bill={bill} onSaveBill={setBill} onDone={toMission} />;
   if (view.at === "text")
     return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
   if (view.at === "scout" && mission.scout)
@@ -50,7 +87,10 @@ export function App() {
     );
   return (
     <Mission
+      key={bill?.id}
       mission={mission}
+      onBills={() => setView({ at: "bills" })}
+      onPractice={mission.plan && (() => setView({ at: "practice" }))}
       onCall={(plan) => setView({ at: "call", plan, business: mission.business, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
       onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}
@@ -58,9 +98,17 @@ export function App() {
   );
 }
 
-type CallFlowProps = { business: string; contact?: Mission["contact"]; plan: CallPlan; onDone: () => void };
+type CallFlowProps = {
+  business: string;
+  contact?: Mission["contact"];
+  plan: CallPlan;
+  /** The saved bill this call renegotiates: the Summary can write the result back to it. */
+  bill?: Bill;
+  onSaveBill: (bill: Bill) => void;
+  onDone: () => void;
+};
 
-function CallFlow({ business, contact, plan, onDone }: CallFlowProps) {
+function CallFlow({ business, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const call = useRef<Call | null>(null);
   useEffect(() => {
@@ -76,7 +124,16 @@ function CallFlow({ business, contact, plan, onDone }: CallFlowProps) {
   const send = (event: ClientEvent) => call.current?.send(event);
 
   return events.some((e) => e.type === "summary") ? (
-    <Summary events={events} business={business} sample={!live} contact={contact} demo={loadDemo} onDone={onDone} />
+    <Summary
+      events={events}
+      business={business}
+      sample={!live}
+      contact={contact}
+      demo={loadDemo}
+      bill={bill}
+      onSaveBill={onSaveBill}
+      onDone={onDone}
+    />
   ) : (
     <LiveCall events={events} send={send} business={business} target={plan.target} sample={!live} onExit={onDone} />
   );
