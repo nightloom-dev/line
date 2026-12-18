@@ -15,6 +15,7 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true" reportInputDuringAgentSpeech="any" elevenlabsTextNormalization="on"/></Connect>`. Default STT and TTS providers; what the other side says over Line is still reported, and amounts are read out as words. |
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
+| `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
 
 ## A live call
 
@@ -35,12 +36,25 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 
 `start` with `practice` (a persona): no Twilio. State `human`, Line says the opening line, `brain.operatorReply` answers each line Line says, and the same `utterance`, `fact` and `card` events flow, so the Practice screen can switch from the recorded log to this. No hold phrase in practice.
 
+## The browser line
+
+`LINE_PHONE=browser` takes Twilio out: for trying a call by voice with no telephony account.
+
+1. `start` with a mission: state `dialing`, and the call rings on every open `/phone` page (`{type:"ring", id, greeting}` on `/phone/calls`; a page opened while it rings gets it too).
+2. Answer on the page: it opens `WS /relay/:id` itself and speaks the relay messages ConversationRelay would. It sends `setup`, says the greeting, then sends what the microphone hears: `prompt` with `last:false` while a turn is being said, `last:true` after a pause. Every `text` it gets, it says aloud; `end` hangs up once the sentence is finished.
+3. From there the session is the one a phone call runs: steps 2 to 8 above, hold phrases included.
+
+Speech recognition and the voice are the browser's (the Web Speech API; Chrome has both), so nothing is recorded or sent by this service. The page ignores the microphone while Line speaks, or Line would hear itself: there is no barge-in on this line, and headphones are still the safe choice. Without a microphone or speech recognition the page's text box sends the same `prompt`.
+
+The relay on this line is accepted only from this machine. Hanging up before the answer sends `over` to the page.
+
 ## Settings (root `.env`)
 
 | Name | What |
 | --- | --- |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | the account and the number calls come from |
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
+| `LINE_PHONE` | `browser`: the browser line above; the Twilio settings are not read |
 | `CALL_PORT` | default 5303 |
 | `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |

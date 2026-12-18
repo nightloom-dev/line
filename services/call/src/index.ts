@@ -1,10 +1,13 @@
 // Process 1: the live call. The web steers over /ws/call/:id; Twilio fetches /twiml/:id, reports to
 // /status/:id and talks over /relay/:id (ConversationRelay: Twilio does speech, we do text).
+// With LINE_PHONE=browser there is no Twilio: the other side answers at /phone, a page on this machine
+// that speaks the same relay messages (the browser does the speech).
 // Start with `npm start` in this folder; the npm script loads the repo root .env.
 import * as realBrain from "@line/brain";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
-import { createSession, type Brain, type Session } from "./session.ts";
+import { createSession, type Brain, type BrowserLine, type Session } from "./session.ts";
 import { hangupTwiml, twilioEnv, validSignature } from "./twilio.ts";
 
 const maxBodyBytes = 64_000;
@@ -22,7 +25,34 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
   const sessions = new Map<string, Session>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxBodyBytes });
 
+  // The browser line: calls ring on every open /phone page, which then opens the relay itself.
+  const phones = new Set<ServerResponse>();
+  const ringing = new Map<string, string>(); // call id -> greeting, for a page opened while it rings
+  const toPhones = (event: object) => phones.forEach((res) => res.write(`data: ${JSON.stringify(event)}\n\n`));
+  const browserLine: BrowserLine | undefined =
+    env.LINE_PHONE === "browser"
+      ? {
+          ring(id, greeting) {
+            ringing.set(id, greeting);
+            toPhones({ type: "ring", id, greeting });
+            console.log("call: ringing the browser line, answer at /phone on this service");
+          },
+          over(id) {
+            if (ringing.delete(id)) toPhones({ type: "over", id });
+          },
+        }
+      : undefined;
+
   const server = createServer(async (req, res) => {
+    if (browserLine && req.method === "GET" && local(req)) {
+      if (path(req) === "/phone") return void res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(phonePage());
+      if (path(req) === "/phone/calls") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" }).flushHeaders();
+        ringing.forEach((greeting, id) => res.write(`data: ${JSON.stringify({ type: "ring", id, greeting })}\n\n`));
+        phones.add(res);
+        return void req.on("close", () => phones.delete(res));
+      }
+    }
     const [, route, id = ""] = new RegExp(`^/(twiml|status)/(${uuid})$`, "i").exec(path(req)) ?? [];
     if (req.method !== "POST" || !route) return closed(res, 404);
     const twilio = twilioEnv(env);
@@ -52,22 +82,20 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     socket.on("error", () => socket.destroy()); // a client that resets mid-handshake must not crash the process
     const [, kind, id = ""] = new RegExp(`^/(ws/call|relay)/(${uuid})$`, "i").exec(path(req)) ?? [];
     const session = sessions.get(id);
-    // Calls are started only from the web on this machine (Vite proxy): never through the public tunnel,
-    // where anyone with PUBLIC_URL could dial any number on our account, and never from another page.
-    const local =
-      loopHost.test(req.headers.host ?? "") &&
-      !("cf-connecting-ip" in req.headers) &&
-      (!req.headers.origin || loopOrigin.test(req.headers.origin));
     // One web socket per call id; the relay only for a call we placed, whose TwiML Twilio has fetched,
-    // and that has no relay yet.
+    // and that has no relay yet. On the browser line the relay comes from the /phone page on this machine.
     // ponytail: the relay handshake is not signature-checked; the call id is a random UUID only Twilio and
     // the browser know. Check X-Twilio-Signature on the upgrade if that ever stops being enough.
-    const ok = kind === "ws/call" ? !session && local : kind === "relay" && session?.awaitsRelay();
+    const ok =
+      kind === "ws/call" ? !session && local(req) : kind === "relay" && session?.awaitsRelay() && (!browserLine || local(req));
     if (kind === "relay") console.log(`call: relay ${ok ? "connected" : "refused"}`);
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
-      if (kind === "relay") return session!.attachRelay(ws);
-      sessions.set(id, createSession(id, ws, { brain, env, holdMs, onEnd: () => sessions.delete(id) }));
+      if (kind === "relay") {
+        ringing.delete(id); // answered
+        return session!.attachRelay(ws);
+      }
+      sessions.set(id, createSession(id, ws, { brain, env, holdMs, browserLine, onEnd: () => sessions.delete(id) }));
     });
   });
   return server;
@@ -78,6 +106,16 @@ const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const loopHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const loopOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const path = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://call")?.pathname ?? "";
+/**
+ * Calls are started, and the browser line answered, only from this machine (the web comes through the Vite
+ * proxy): never through the public tunnel, where anyone with PUBLIC_URL could dial any number on our
+ * account, and never from another site's page.
+ */
+const local = (req: IncomingMessage) =>
+  loopHost.test(req.headers.host ?? "") &&
+  !("cf-connecting-ip" in req.headers) &&
+  (!req.headers.origin || loopOrigin.test(req.headers.origin));
+const phonePage = () => readFileSync(new URL("./phone.html", import.meta.url));
 const header = (req: IncomingMessage, name: string) => [req.headers[name]].flat()[0];
 
 async function readBody(req: IncomingMessage): Promise<string> {

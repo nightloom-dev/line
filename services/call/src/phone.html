@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- The browser line (LINE_PHONE=browser): the other side of the call answers here instead of on a phone.
+     This page speaks the relay messages Twilio's ConversationRelay would: it sends what it hears as text and
+     says the text it gets. Speech recognition and the voice are the browser's own (Chrome has both). -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line: the other end of the call</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 17px/1.5 system-ui, sans-serif; background: #14110f; color: #f1ece6; max-width: 680px; margin: 48px auto; padding: 0 20px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  p { color: #a89e94; margin: 4px 0 0; }
+  #status { font-size: 28px; margin: 28px 0 18px; color: #f1ece6; }
+  #status.ring { color: #ff8a4c; }
+  button { font: inherit; font-weight: 600; padding: 12px 24px; border-radius: 10px; border: 0; cursor: pointer; }
+  #answer { background: #ff8a4c; color: #1a120c; }
+  #hang { background: #3a302a; color: #f1ece6; }
+  form { display: flex; gap: 8px; margin: 22px 0 0; }
+  input { flex: 1; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid #3a302a; background: #1c1815; color: inherit; }
+  form button { background: #3a302a; color: #f1ece6; padding: 10px 16px; }
+  ol { list-style: none; padding: 0; margin: 26px 0 0; }
+  li { margin: 8px 0; color: #cfc6bc; }
+  li b { color: #8f857b; font-weight: 500; margin-right: 8px; }
+  li.partial { color: #8f857b; }
+  [hidden] { display: none; }
+</style>
+<h1>The other end of the call</h1>
+<p>You are the business Line calls. Answer, then talk; headphones keep Line's voice out of the microphone.</p>
+<div id="status" role="status">Waiting for a call</div>
+<p id="mic" hidden></p>
+<button id="answer" hidden>Answer</button>
+<button id="hang" hidden>Hang up</button>
+<form id="typed" hidden>
+  <input id="words" autocomplete="off" aria-label="Say it in text" placeholder="Or type what you say and press Enter">
+  <button>Say</button>
+</form>
+<ol id="log" aria-label="Call transcript"></ol>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let call; // { id, greeting } while it rings
+  let ws, recognition, partialRow;
+  let heard = ""; // finished phrases of the turn being said
+  let quiet; // timer: the turn ends after a pause
+  let lastSpoke = 0;
+  let ending = false;
+
+  const status = (text, ring = false) => {
+    $("status").textContent = text;
+    $("status").className = ring ? "ring" : "";
+    document.title = ring ? "Incoming call" : "Line: the other end of the call";
+  };
+  const row = (who, text, partial = false) => {
+    const li = partial && partialRow ? partialRow : $("log").appendChild(document.createElement("li"));
+    li.className = partial ? "partial" : "";
+    li.innerHTML = "<b></b><span></span>";
+    li.firstChild.textContent = who;
+    li.lastChild.textContent = text;
+    partialRow = partial ? li : undefined;
+    li.scrollIntoView({ block: "nearest" });
+  };
+  const send = (message) => ws && ws.readyState === 1 && ws.send(JSON.stringify(message));
+
+  // Line's voice. While it plays the microphone is ignored, or Line would hear itself as the other side.
+  // The browser's own "speaking" flag can stick when a voice fails, so the page keeps its own, with a limit.
+  let talkingUntil = 0;
+  const speaking = () => Date.now() < talkingUntil || Date.now() - lastSpoke < 400;
+  // Chrome loads its voices after the page: ask early, or the first sentence gets the system's robot voice.
+  let voice = null;
+  const pickVoice = () => {
+    const english = speechSynthesis.getVoices().filter((v) => v.lang === "en-US");
+    voice = english.find((v) => /Google/.test(v.name)) || english[0] || null;
+  };
+  pickVoice();
+  speechSynthesis.onvoiceschanged = pickVoice;
+  const say = (text) => {
+    row("Line", text);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    u.voice = voice;
+    // About 14 characters a second, plus a margin: after that the microphone opens whatever the voice says.
+    talkingUntil = Math.max(talkingUntil, Date.now()) + 1500 + text.length * 75;
+    u.onend = u.onerror = () => {
+      lastSpoke = Date.now();
+      if (!speechSynthesis.pending) talkingUntil = 0;
+      if (ending && !speechSynthesis.pending) hangUp();
+    };
+    speechSynthesis.speak(u);
+  };
+
+  // What this side says: partial text as it comes, the whole turn after a pause.
+  const turnOver = () => {
+    const text = heard.trim();
+    heard = "";
+    if (!text) return;
+    row("You", text);
+    send({ type: "prompt", voicePrompt: text, last: true });
+  };
+  const mic = (text) => (($("mic").hidden = !text), ($("mic").textContent = text));
+  const listen = async () => {
+    if (!Recognition) return mic("This browser has no speech recognition (Chrome has): type what you say below.");
+    try {
+      // Asked for outright, so the permission prompt shows and a refusal has a name.
+      (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      return mic(`The microphone is not available (${error.name}): allow it for this page, or type what you say below.`);
+    }
+    if (!ws) return;
+    recognition = new Recognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    recognition.onresult = (event) => {
+      if (speaking()) return;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (result.isFinal) heard += result[0].transcript + " ";
+        else interim += result[0].transcript;
+      }
+      const text = (heard + interim).trim();
+      if (!text) return;
+      row("You", text, true);
+      send({ type: "prompt", voicePrompt: text, last: false });
+      clearTimeout(quiet);
+      quiet = setTimeout(turnOver, interim ? 2000 : 900);
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted") return;
+      // Blocked, or the browser's speech service is out of reach: stop trying, the text box still works.
+      recognition = undefined;
+      mic(`Speech recognition stopped (${event.error}): type what you say below.`);
+    };
+    recognition.onstart = () => mic("Microphone on: speak when Line has finished.");
+    // Chrome stops listening after a silence: start again while the call lasts.
+    recognition.onend = () => ws && recognition && setTimeout(() => ws && recognition && recognition.start(), 150);
+    recognition.start();
+  };
+
+  const hangUp = () => {
+    const open = ws;
+    ws = undefined;
+    ending = false;
+    clearTimeout(quiet);
+    if (recognition) recognition.stop();
+    speechSynthesis.cancel();
+    talkingUntil = 0;
+    if (open && open.readyState <= 1) open.close();
+    $("hang").hidden = $("typed").hidden = true;
+    mic("");
+    status("Call ended. Waiting for the next call");
+  };
+
+  $("answer").onclick = () => {
+    const { id, greeting } = call;
+    call = undefined;
+    $("answer").hidden = true;
+    $("hang").hidden = $("typed").hidden = false;
+    $("log").textContent = "";
+    status("In the call");
+    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/relay/${id}`);
+    ws.onopen = () => {
+      send({ type: "setup", callSid: "browser-line" });
+      say(greeting); // on a phone line Twilio speaks the welcome greeting itself
+      listen();
+    };
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.type === "text") say(message.token);
+      else if (message.type === "end") {
+        // Line hung up: let it finish its sentence first, but not for ever (some browsers have no voice).
+        ending = true;
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) hangUp();
+        else setTimeout(() => ending && hangUp(), 15000);
+      }
+    };
+    ws.onclose = () => ws && hangUp();
+  };
+  $("hang").onclick = hangUp;
+  $("typed").onsubmit = (event) => {
+    event.preventDefault();
+    heard = $("words").value;
+    $("words").value = "";
+    turnOver();
+  };
+
+  new EventSource("/phone/calls").onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "ring" && !ws) {
+      call = message;
+      $("answer").hidden = false;
+      status("Incoming call", true);
+    } else if (message.type === "over" && call && call.id === message.id) {
+      call = undefined;
+      $("answer").hidden = true;
+      status("The caller hung up. Waiting for a call");
+    }
+  };
+</script>
+</html>

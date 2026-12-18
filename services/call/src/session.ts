@@ -13,7 +13,9 @@ export type Brain = Pick<
   "openingLine" | "holdPhrase" | "hear" | "lineForTap" | "lineForSay" | "summaryFor" | "operatorReply"
 >;
 export type Session = ReturnType<typeof createSession>;
-type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; onEnd: () => void };
+/** LINE_PHONE=browser: the call rings on the /phone page of this service instead of going through Twilio. */
+export type BrowserLine = { ring(id: string, greeting: string): void; over(id: string): void };
+type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; browserLine?: BrowserLine; onEnd: () => void };
 type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
 type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
@@ -49,7 +51,7 @@ const parseJson = (data: unknown): unknown => {
   }
 };
 
-export function createSession(id: string, web: WebSocket, { brain, env, holdMs, onEnd }: Deps) {
+export function createSession(id: string, web: WebSocket, { brain, env, holdMs, browserLine, onEnd }: Deps) {
   let mission: Mission | undefined;
   let persona: Persona | undefined; // set in practice: no phone, the brain plays the operator
   let relay: WebSocket | undefined;
@@ -183,6 +185,10 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     const { phone, ...m } = event.mission;
     mission = m;
     setState("dialing"); // until the brain hears a menu, hold music or a person
+    if (browserLine) {
+      answered = true; // no TwiML on this line: the phone page opens the relay when someone answers
+      return browserLine.ring(id, brain.openingLine(mission));
+    }
     const twilio = twilioEnv(env);
     if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
     try {
@@ -200,6 +206,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     toRelay({ type: "end" }); // nothing follows <Connect> in the TwiML, so Twilio hangs up
     // Still ringing (no relay yet): cancel it rather than let it ring into a call nobody steers.
     if (placed && !relay) hangUp(placed.twilio, placed.sid).catch((error) => console.error("call: hang-up failed", error.message));
+    browserLine?.over(id);
     if (reason) addFact(reason);
     setState("ended");
     if (mission) {
