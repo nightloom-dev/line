@@ -143,7 +143,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         customer: "a customer",
         // Counter buttons need a target; never the floor, which would put the hidden price on a button.
         target: event.target ?? Math.round(persona.price * 0.5),
-        redLines: [],
+        redLines: event.redLines ?? [],
         facts: [],
       };
       setState("human");

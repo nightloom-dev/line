@@ -50,6 +50,7 @@ export const ClientEvent = z.union([
     type: z.literal("start"),
     practice: Persona,
     target: z.number().positive().optional().describe("The user's own target monthly price in USD: the counter buttons start there"),
+    redLines: z.array(z.string()).optional().describe("The mission's red lines: a practice refuses to cross them like a real call"),
   }),
   z.object({ type: z.literal("tap"), cardId: z.string(), action: z.string(), value: z.union([z.string(), z.number()]).optional() }),
   z.object({ type: z.literal("say"), text: z.string() }),
