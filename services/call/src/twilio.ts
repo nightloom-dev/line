@@ -42,6 +42,7 @@ export async function placeCall(t: TwilioEnv, id: string, to: string): Promise<s
     From: t.from,
     Url: `${t.publicUrl}/twiml/${id}`,
     StatusCallback: `${t.publicUrl}/status/${id}`,
+    TimeLimit: "1200", // 20 minutes at most, whatever happens to this service
     ...(t.record && { Record: "true", RecordingChannels: "dual" }),
   });
   const { sid } = (await calls(t, "Calls.json", body)) as { sid: string };
@@ -61,8 +62,12 @@ async function calls(t: TwilioEnv, path: string, body: URLSearchParams): Promise
     body,
     signal: AbortSignal.timeout(10_000),
   });
-  const json = (await res.json().catch(() => ({}))) as { message?: string };
-  if (!res.ok) throw new Error(`Twilio answered ${res.status}${json.message ? `: ${json.message}` : ""}`);
+  const json = (await res.json().catch(() => ({}))) as { message?: string; code?: number };
+  if (!res.ok) {
+    // Twilio's message can name the number or the account: it stays in this log, the web gets the code.
+    console.error(`call: Twilio answered ${res.status}: ${json.message ?? "no message"}`);
+    throw new Error(`Twilio answered ${res.status}${json.code ? ` (code ${json.code})` : ""}`);
+  }
   return json;
 }
 

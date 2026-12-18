@@ -11,8 +11,8 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 
 | Route | From | What |
 | --- | --- | --- |
-| `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Refused when it arrives through the public tunnel (its `Host` is `PUBLIC_URL`'s, or Cloudflare headers are present), so only this machine can start calls. |
-| `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" dtmfDetection="true" partialPrompts="true"/></Connect>`. Default STT and TTS providers. |
+| `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Accepted only with a loopback `Host`, a loopback `Origin` (or none) and no Cloudflare headers, so neither the public tunnel nor another page in the browser can start a call. |
+| `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true"/></Connect>`. Default STT and TTS providers. |
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed, one relay per call. |
 
@@ -20,9 +20,9 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 
 1. `start` with a mission: state `dialing`, one `POST /2010-04-01/Accounts/{sid}/Calls.json` (basic auth, `To`, `From`, `Url=${PUBLIC_URL}/twiml/:id`, `StatusCallback=${PUBLIC_URL}/status/:id`). Missing settings or a refused request end the call at once with the reason as a fact and a summary.
 2. Relay `setup`: Twilio is speaking the welcome greeting (`openingLine`), emitted as a `line` utterance.
-3. Each `prompt`: `last:false` becomes an `agent` utterance with `final:false`. `last:true` becomes a final `agent` utterance, then `brain.hear`, then `state` (when it changes), `menu`, `fact`s and the `card`, then `sendDigits` when the brain heard a menu (digits filtered to `0-9`, `w`, `#`, `*`). Turns are heard one at a time, in order.
+3. Each `prompt`: `last:false` becomes an `agent` utterance with `final:false`. `last:true` becomes a final `agent` utterance, then `brain.hear`, then `state` (when it changes), `menu`, `fact`s and the `card`, then `sendDigits` only when the brain heard a phone menu (state `menu`: "press 1 to accept this offer" never reaches the keypad) (digits filtered to `0-9`, `w`, `#`, `*`). Turns are heard one at a time, in order.
 4. A card nobody taps for 3 s gets `holdPhrase()`, once per card.
-5. `tap` → `brain.lineForTap`, `say` → `brain.lineForSay`: a `text` result is spoken (`{type:"text", token, last:true}`) and emitted as a `line` utterance; a `refused` result is emitted as a fact and never spoken. A tap with a value on an `InfoRequest` card (a PIN, the last digits) is spoken once with the real value; the utterance and the transcript get `It's ••••`, so the value never reaches the screen or the model again (SPEC §6).
+5. `tap` → `brain.lineForTap` (a card whose tap was spoken ignores a second tap; a refused tap leaves it open), `say` → `brain.lineForSay`: a `text` result is spoken (`{type:"text", token, last:true}`) and emitted as a `line` utterance; a `refused` result is emitted as a fact and never spoken. A tap with a value on an `InfoRequest` card (a PIN, the last digits) is spoken once with the real value; the utterance and the transcript get `It's ••••`, so the value never reaches the screen or the model again (SPEC §6).
 6. `interrupt`: the last `line` turn in the transcript is cut to `utteranceUntilInterrupt`. `dtmf` from the other side is ignored.
 7. The end: `hangup` (sends `{type:"end"}`; nothing follows `<Connect>`, so Twilio hangs up), a final status callback, the relay socket closing, or the web socket closing (a call nobody steers hangs up). Then state `ended` and `summary` from `brain.summaryFor`. A call that ends before the relay is up (still ringing) is hung up over REST (`POST Calls/{sid}.json`, `Status=completed`), and a late TwiML request for it gets `<Hangup/>`.
 
@@ -42,7 +42,7 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
 | `CALL_PORT` | default 5303 |
 | `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers; a trial account dials only verified numbers). Logged as active, the number never is. |
-| `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed |
+| `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |
 
 ## Brain
 

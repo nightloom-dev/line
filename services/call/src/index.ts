@@ -78,6 +78,6 @@ async function readBody(req: IncomingMessage): Promise<string> {
 }
 
 if (import.meta.main) {
-  const port = Number(process.env.CALL_PORT ?? 5303);
+  const port = Number(process.env.CALL_PORT || 5303);
   createCallServer().listen(port, "127.0.0.1", () => console.log(`call: http://127.0.0.1:${port} (ws /ws/call/:id)`));
 }

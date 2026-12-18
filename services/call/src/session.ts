@@ -51,6 +51,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   const facts: string[] = [];
   const cards = new Map<string, Card>();
   const masked = new WeakSet<Turn>(); // turns that hide a secret: an interrupt must not write it back
+  const spent = new Set<string>(); // cards whose tap became a line: a second tap (a double send) is ignored
   // Turns from the other side are heard one at a time, so their events keep the order they were said in.
   let turns = Promise.resolve();
 
@@ -105,8 +106,9 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
         heard.facts.forEach(addFact);
         if (heard.card) show(heard.card);
+        // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
-        if (digits) toRelay({ type: "sendDigits", digits });
+        if (digits && heard.state === "menu") toRelay({ type: "sendDigits", digits });
       })
       .catch(stall);
   };
@@ -122,9 +124,10 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   };
 
   /** A tap or free text became a line: speak it, or show why Line will not say it. */
-  const steer = async (line: Promise<Line>, secret = false) => {
+  const steer = async (line: Promise<Line>, { secret = false, cardId = "" } = {}) => {
     clearTimeout(holdTimer);
     const result = await line.catch((error) => void stall(error));
+    if (!result || "refused" in result) spent.delete(cardId); // nothing was said: the card can be tapped again
     if (!result || ended) return;
     if ("refused" in result) addFact(result.refused);
     else speak(result.text, secret ? { shown: "It's ••••" } : {});
@@ -186,10 +189,12 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (event.type === "join") return addFact("Joining the call from the browser is not available yet");
     const card = cards.get(event.cardId);
     if (!card) return console.warn("call: a tap on an unknown card", event.cardId);
+    if (spent.has(card.id)) return console.warn("call: a second tap on", card.id);
+    spent.add(card.id);
     const value = event.value === undefined ? undefined : String(event.value);
     // An InfoRequest value (a PIN, the last digits) is spoken once and masked everywhere else (SPEC §6).
-    const secret = value !== undefined && card.openui.trimStart().startsWith("root = InfoRequest(");
-    void steer(brain.lineForTap(mission, [...transcript], card, event.action, value), secret);
+    const secret = value !== undefined && (event.action === "send" || /^\s*root\s*=\s*InfoRequest\(/.test(card.openui));
+    void steer(brain.lineForTap(mission, [...transcript], card, event.action, value), { secret, cardId: card.id });
   });
   web.on("error", (error) => console.warn("call: web socket error", error.message)); // `close` follows
   // Only the user can agree to anything, so a call they left hangs up.

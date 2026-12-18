@@ -28,6 +28,7 @@ const brain = {
   ...stub,
   hear: vi.fn(async (_m: unknown, _t: Turn[], said: string): Promise<Heard> => {
     if (said.includes("press 2")) return { state: "menu", menu: { digits: "2", step: "pressed 2 — billing" }, facts: [] };
+    if (said.includes("accept this offer")) return { state: "human", menu: { digits: "1", step: "press 1 to accept" }, facts: [] };
     if (said.includes("rate limit")) throw new Error("429 rate limited");
     if (said.includes("PIN")) return { facts: [], card: { id: "pin-1", openui: 'root = InfoRequest("Account PIN", null, 4)' } };
     const price = /\$(\d+)/.exec(said)?.[1];
@@ -48,6 +49,7 @@ let twilio: Server;
 let base: string;
 let env: NodeJS.ProcessEnv;
 let dialed: { path?: string; auth?: string; form: URLSearchParams }[];
+let twilioReply: { status: number; body: object };
 
 async function listen(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -58,11 +60,12 @@ async function listen(server: Server) {
 beforeEach(async () => {
   vi.clearAllMocks();
   dialed = [];
+  twilioReply = { status: 201, body: { sid: "CA0001" } };
   twilio = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     dialed.push({ path: req.url, auth: req.headers.authorization, form: new URLSearchParams(raw) });
-    res.writeHead(201, { "Content-Type": "application/json" }).end(JSON.stringify({ sid: "CA0001" }));
+    res.writeHead(twilioReply.status, { "Content-Type": "application/json" }).end(JSON.stringify(twilioReply.body));
   });
   env = {
     TWILIO_ACCOUNT_SID: "AC0001",
@@ -94,6 +97,7 @@ async function socket<T extends { type: string } = { type: string }>(path: strin
   await once(ws, "open");
   return {
     got,
+    close: () => ws.close(),
     send: (message: object) => ws.send(JSON.stringify(message)),
     async until(done: (all: T[]) => unknown) {
       while (!done(got)) await new Promise<void>((resolve) => (wake = resolve));
@@ -134,6 +138,7 @@ it("places the call over REST and answers with the ConversationRelay TwiML", asy
     From: "+15005550001",
     Url: `${publicUrl}/twiml/call-1`,
     StatusCallback: `${publicUrl}/status/call-1`,
+    TimeLimit: "1200",
   });
 
   const res = await twilioPost("/twiml/call-1", { CallSid: "CA0001", CallStatus: "in-progress" });
@@ -185,10 +190,14 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
   relay.send({ type: "prompt", voicePrompt: "I can offer $65 a month for 12 months.", lang: "en-US", last: true });
   await web.until(has("card"));
 
-  web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 });
-  await relay.until(has("text"));
   web.send({ type: "tap", cardId: "offer-65", action: "accept" });
   await web.until((all) => all.filter((e) => e.type === "fact").length === 2);
+  web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 });
+  await relay.until(has("text"));
+  web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 }); // a double tap: said once
+  relay.send({ type: "prompt", voicePrompt: "To accept this offer, press 1.", last: true }); // not a menu
+  await web.until((all) => all.filter((e) => e.type === "utterance" && e.speaker === "agent" && e.final).length === 3);
+  await web.until((all) => all.filter((e) => e.type === "menu").length === 2);
   web.send({ type: "hangup" });
   await web.until(has("summary"));
   await relay.until(has("end"));
@@ -204,8 +213,10 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
     "state:human",
     "fact",
     "card",
-    "line", // the tap, spoken
     "fact", // the refused line, shown and not spoken
+    "line", // the tap, spoken once
+    "agent", // "press 1" outside a phone menu: shown, but no keypad
+    "menu",
     "state:ended",
     "summary",
   ]);
@@ -285,6 +296,29 @@ it("survives an oversized message and a malformed request path", async () => {
   const next = await socket<ServerEvent>("/ws/call/call-14"); // the process is still up
   next.send({ type: "start", mission });
   await next.until(has("state"));
+});
+
+it("shows a refused call with Twilio's code, never its message", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  twilioReply = { status: 400, body: { code: 21211, message: "The 'To' number +12125550147 is not valid on AC0001" } };
+  const web = await socket<ServerEvent>("/ws/call/call-15");
+  web.send({ type: "start", mission });
+  await web.until(has("summary"));
+  expect(web.got[1]).toMatchObject({ type: "fact", text: "The call did not go through: Twilio answered 400 (code 21211)" });
+  expect(JSON.stringify(web.got)).not.toMatch(/\+1212|AC0001/);
+  error.mockRestore();
+});
+
+it("hangs up the call when the browser socket closes mid-call", async () => {
+  const { web, relay } = await liveCall("call-16");
+  await web.until(has("utterance"));
+  web.close();
+  await relay.until(has("end"));
+});
+
+it("signs like Twilio's documented example", () => {
+  const params = new URLSearchParams({ CallSid: "CA1234567890ABCDE", Caller: "+12349013030", Digits: "1234", From: "+12349013030", To: "+18005551212" });
+  expect(signature("12345", "https://mycompany.com/myapp.php?foo=1&bar=2", params)).toBe("0/KCTR6DLpKmkAf8muzZqo1nDgQ=");
 });
 
 it("ends with a summary when Twilio reports no answer", async () => {
