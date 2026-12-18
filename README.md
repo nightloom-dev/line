@@ -81,3 +81,7 @@ The phone page hears with the browser's own speech recognition, which Chrome has
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 
 Details: [docs/modules/call.md](docs/modules/call.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
