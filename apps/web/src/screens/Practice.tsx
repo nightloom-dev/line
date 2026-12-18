@@ -124,7 +124,7 @@ export function Practice({ speed = 1, persona, target, redLines, onExit }: Props
   const result = practiceResult(events, moves);
   const summary = events.findLast(ofType("summary"));
   const again = () => setRound((n) => n + 1);
-  if (result) return <Done result={result} onAgain={again} onExit={onExit} />;
+  if (result) return <Done result={result} recorded={!persona} onAgain={again} onExit={onExit} />;
   // A summary without both prices (the operator never named a final one): show it as it is.
   if (summary)
     return (
@@ -148,10 +148,10 @@ export function Practice({ speed = 1, persona, target, redLines, onExit }: Props
         </div>
       </main>
     );
-  return <LiveCall key={round} events={events} send={send} business="Practice operator" practice onExit={onExit} />;
+  return <LiveCall key={round} events={events} send={send} business="Practice operator" practice sample={!persona} onExit={onExit} />;
 }
 
-function Done({ result, onAgain, onExit }: { result: PracticeResult; onAgain: () => void; onExit: () => void }) {
+function Done({ result, recorded, onAgain, onExit }: { result: PracticeResult; recorded: boolean; onAgain: () => void; onExit: () => void }) {
   const [link, setLink] = useState<string>();
   const [note, setNote] = useState<string>();
   const share = () => {
@@ -174,7 +174,7 @@ function Done({ result, onAgain, onExit }: { result: PracticeResult; onAgain: ()
           {usd(result.start)} down to {usd(result.final)}. <em>In {movesText(result.moves)}.</em>
         </h1>
       </header>
-      <PracticeNote />
+      <PracticeNote recorded={recorded} />
       <div className="signal" aria-hidden />
       <div className="screen-body">
         <section className="summary-main" aria-label="Outcome">

@@ -37,11 +37,11 @@ export const SampleNote = () => (
 );
 
 /** On every practice screen: a rehearsal against an AI operator, never a real call. */
-export const PracticeNote = () => (
+export const PracticeNote = ({ recorded }: { recorded?: boolean }) => (
   <p className="demo-note" role="note">
     <Dumbbell aria-hidden size={16} />
     Practice · AI operator, no phone. A rehearsal: nothing is dialed, and the operator keeps its lowest price
-    hidden. For now a recorded operator plays.
+    hidden.{recorded && " A recorded operator plays."}
   </p>
 );
 
@@ -132,7 +132,7 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
           {business}, <em>{status === "human" ? `with ${who}.` : headlines[status]}</em>
         </h1>
       </header>
-      {practice ? <PracticeNote /> : sample && <SampleNote />}
+      {practice ? <PracticeNote recorded={sample} /> : sample && <SampleNote />}
 
       <section className="call-bar" aria-label="Call status">
         <span className="call-state" data-state={status}>
