@@ -41,10 +41,13 @@ Details: [docs/SPEC.md](docs/SPEC.md). Map of the code: [docs/ARCHITECTURE.md](d
 
 Working today:
 
-- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card within a couple of seconds, a tap becomes Line's next sentence, hanging up gives a summary.
-- **Practice:** the same loop against an AI operator with a hidden lowest price, no phone needed.
+- **Practice:** a whole steered call against an AI operator with a hidden lowest price, no phone needed: what the operator says becomes cards, a tap becomes Line's next sentence, and it will not say what crosses a red line.
 - **Screens:** mission, live call, summary and follow-up, scout table, text thread, bills.
 - **Tools service:** business lookup, leverage research, scout calls, SMS, email and letters through Monid.
+
+Built, not yet proven on a real phone line:
+
+- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card, a tap becomes Line's next sentence, hanging up gives a summary. The whole path runs in the tests against a stand-in for Twilio, and practice drives the same session code with the real model; the first real call waits for an upgraded Twilio account.
 
 Not built yet: joining the call with your own voice. See the roadmap in [docs/modules/call.md](docs/modules/call.md).
 
