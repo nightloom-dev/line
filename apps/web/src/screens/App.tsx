@@ -57,7 +57,13 @@ export function App() {
 
   if (view.at === "practice")
     return (
-      <Practice speed={speed} persona={live && mission.plan ? personaFor(mission.business, mission.plan) : undefined} onExit={toMission} />
+      <Practice
+        speed={speed}
+        persona={live && mission.plan ? personaFor(mission.business, mission.plan) : undefined}
+        // ponytail: the mission's default target, not the slider's current value (that lives in Mission).
+        target={mission.target?.value}
+        onExit={toMission}
+      />
     );
   if (view.at === "shared") return <SharedResult result={view.result} onTry={() => setView({ at: "practice" })} />;
   if (view.at === "bills")

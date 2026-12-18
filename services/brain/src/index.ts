@@ -126,8 +126,8 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
 - facts: new concrete facts the business just stated (prices, dates, names, plan names, policies, confirmation numbers), each a short phrase. Skip known facts. [] if none.
 - card: a decision the customer must make now, else null.
   Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". leverage: copy one known fact that helps get a lower price, or null.
-  InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in.
-  Choice: the business offers options or time slots; copy them as said.
+  InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
+  Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
   DeadEnd: the business refuses or cannot help with the goal.
   No card for greetings, small talk, menus, hold, "let me check", or questions answered by the goal.
 Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
@@ -213,7 +213,9 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
       case "accept": {
         // Unknown contract under a no-contract red line: say yes only with the condition.
         const terms = p.contract == null && noContract(m.redLines) ? "That works as long as there's no new contract" : "That works";
-        return checked(`${terms}: ${p.title} at ${money(p.price)} a month. Please apply it, and could you give me a confirmation number?`, [
+        // A title that already names its price ("Internet 500 at $73 a month") is not given a second one.
+        const what = p.title.includes("$") ? spoken(p.title) : `${p.title} at ${money(p.price)} a month`;
+        return checked(`${terms}: ${what}. Please apply it, and could you give me a confirmation number?`, [
           p.title,
           p.term ?? "",
           ...(p.contract ? ["a contract"] : []),

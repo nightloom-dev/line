@@ -46,7 +46,11 @@ const phone = z.string().regex(/^\+[1-9]\d{6,14}$/, "phone must be E.164, e.g. +
  */
 export const ClientEvent = z.union([
   z.object({ type: z.literal("start"), mission: Mission.extend({ phone }) }),
-  z.object({ type: z.literal("start"), practice: Persona }),
+  z.object({
+    type: z.literal("start"),
+    practice: Persona,
+    target: z.number().positive().optional().describe("The user's own target monthly price in USD: the counter buttons start there"),
+  }),
   z.object({ type: z.literal("tap"), cardId: z.string(), action: z.string(), value: z.union([z.string(), z.number()]).optional() }),
   z.object({ type: z.literal("say"), text: z.string() }),
   z.object({ type: z.literal("join") }),

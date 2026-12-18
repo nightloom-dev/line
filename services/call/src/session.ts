@@ -109,7 +109,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (heard.card) show(heard.card);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
-        if (digits && heard.state === "menu") toRelay({ type: "sendDigits", digits });
+        if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
       })
       .catch(stall);
   };
@@ -141,6 +141,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         goal: `Lower the ${persona.product} price from $${persona.price} a month`,
         business: persona.company,
         customer: "a customer",
+        // Counter buttons need a target; never the floor, which would put the hidden price on a button.
+        target: event.target ?? Math.round(persona.price * 0.5),
         redLines: [],
         facts: [],
       };

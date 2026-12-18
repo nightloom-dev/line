@@ -471,3 +471,12 @@ describe("review round 3", () => {
     expect(await lineForSay(web, [], "...")).toHaveProperty("refused");
   });
 });
+
+describe("accept line", () => {
+  it("does not repeat a price the title already names", async () => {
+    const r = await lineForTap({ ...mission, redLines: [] }, [], card('root = Offer("Internet 500 at $73 a month", 73, null, false)'), "accept");
+    expect(r).toEqual({ text: "That works: Internet 500 at $73 a month. Please apply it, and could you give me a confirmation number?" });
+    const plain = await lineForTap({ ...mission, redLines: [] }, [], card('root = Offer("Internet 500", 73, null, false)'), "accept");
+    expect(plain).toHaveProperty("text", "That works: Internet 500 at $73 a month. Please apply it, and could you give me a confirmation number?");
+  });
+});
