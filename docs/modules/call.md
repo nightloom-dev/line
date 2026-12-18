@@ -16,7 +16,7 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
 | `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
-| `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only a call's own lines are voiced, each twice at most and none over 600 characters; the rest get 404 and the page says them with the browser's voice. Same loopback rule. |
+| `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only a call's own lines are voiced, each twice at most and none over 600 characters; the rest get 404, and after one line that fails the page uses the browser's voice for the rest of the call. Same loopback rule. |
 
 ## A live call
 
@@ -42,7 +42,7 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 `LINE_PHONE=browser` takes Twilio out: for trying a call by voice with no telephony account.
 
 1. `start` with a mission: state `dialing`, and the call rings on every open `/phone` page (`{type:"ring", id, greeting}` on `/phone/calls`; a page opened while it rings gets it too).
-2. Answer on the page: it opens `WS /relay/:id` itself and speaks the relay messages ConversationRelay would. It sends `setup`, says the greeting, then sends what the microphone hears: `prompt` with `last:false` while a turn is being said, `last:true` after a pause. Every `text` it gets, it says aloud; `end` hangs up once the sentence is finished.
+2. Answer on the page: it opens `WS /relay/:id` itself and speaks the relay messages ConversationRelay would. It sends `setup` (the state turns `human`: a person answered), says the greeting, then sends what the microphone hears: `prompt` with `last:false` while a turn is being said, `last:true` after a pause. Every `text` it gets, it says aloud; `end` hangs up once the sentence is finished.
 3. From there the session is the one a phone call runs: steps 2 to 8 above, hold phrases included.
 
 Speech recognition is the browser's (the Web Speech API; Chrome has it): this service records nothing, but Chrome sends the microphone's sound to Google's speech service to get the text. The voice is the browser's too, unless `ELEVENLABS_API_KEY` is set: then the page plays each line from `/phone/voice`, which sends the line's text to ElevenLabs (`src/voice.ts`), and falls back to the browser's voice when that fails. Either way Line's lines leave this machine as text, and the phone page shows them as said, a spoken one-time code included: this line is for trying a call, not for a real one.

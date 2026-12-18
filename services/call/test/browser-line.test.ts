@@ -68,6 +68,8 @@ it("rings the phone page, then runs the call over the relay the page opens", asy
 
   const relay = await socket<{ type: string; token?: string }>(`/relay/${id}`);
   relay.send({ type: "setup", callSid: "browser-line" });
+  // Answered by a person: no menu or hold music to wait out.
+  await expect.poll(() => web.got.flatMap((m) => (m.type === "state" ? [m.state] : []))).toEqual(["dialing", "human"]);
   relay.send({ type: "prompt", voicePrompt: "I can offer $70 a month.", last: true });
   const card = (await web.next("card")) as Extract<ServerEvent, { type: "card" }>;
   web.send({ type: "tap", cardId: card.id, action: "counter", value: 55 });

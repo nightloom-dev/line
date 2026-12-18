@@ -282,6 +282,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
           const greeting = brain.openingLine(mission);
           transcript.push({ speaker: "line", text: greeting });
           emit({ type: "utterance", speaker: "line", text: greeting, final: true });
+          // On the browser line a person pressed Answer: there is no menu or hold music to wait out.
+          if (browserLine) setState("human");
         } else if (message.type === "prompt") {
           // Twilio's docs do not say whether the final prompt carries the whole turn or its tail: the two
           // lengths in the log tell (a partial longer than the final means a tail).

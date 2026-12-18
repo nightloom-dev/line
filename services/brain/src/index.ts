@@ -126,7 +126,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
 - press, step: when a phone menu lists options, the DTMF digits that lead toward the goal, and a step like "pressed 2 — billing". Else null.
 - facts: new concrete facts the business just stated (prices, dates, names, plan names, policies, confirmation numbers), each a short phrase. Skip known facts. [] if none.
 - card: a decision the customer must make now, else null.
-  Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". contract: true only when this price itself requires a contract, commitment or agreement; false when they say it needs none; null when they do not say. term and contract describe this price only: "The best I can do is $74, and with a two-year term I could go lower" is price 74, term null, contract null. leverage: copy one known fact that helps get a lower price, or null. A price the business names in answer to Line's counter ("I can do fifty-eight dollars a month") is a new Offer too, whether said in digits or in words: the customer has to accept or counter it.
+  Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". contract: true only when this price itself requires a contract, commitment or agreement; false when they say it needs none; null when they do not say. term and contract describe this price only: "The best I can do is $74, and with a two-year term I could go lower" is price 74, term null, contract null. leverage: copy one known fact that helps get a lower price, or null. A price the business offers or agrees to in answer to Line's counter ("I can do fifty-eight dollars a month") is a new Offer too, whether said in digits or in words: the customer has to accept or counter it.
   InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
   DeadEnd: the business refuses or cannot help with the goal.
@@ -334,7 +334,7 @@ export async function summaryFor(m: Mission, transcript: Turn[], facts: string[]
     `You write the result of a phone call Line, an AI assistant, made for a customer. Return JSON:
 - outcome: what the call achieved, one sentence, only what the business confirmed.
 - agent: the business's agent name and team as they said it, else null.
-- confirmation: the confirmation or reference number, else null.
+- confirmation: the confirmation or reference number, else null. Its letters in capitals, here and in outcome: the transcript comes from speech recognition, which writes "bw4471" for BW4471.
 - before, after: monthly USD price before the call and the price agreed on the call, else null. after only if a deal was agreed.
 - remindOn: YYYY-MM-DD to check back (two weeks before an agreed promo ends), else null. Today is ${today}.
 Never invent anything.`,

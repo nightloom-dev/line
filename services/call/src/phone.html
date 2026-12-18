@@ -100,7 +100,7 @@
       }, 5000);
       audio.onplaying = () => {
         clearTimeout(limit);
-        limit = setTimeout(done, 4000 + text.length * 100);
+        limit = setTimeout(() => (audio.pause(), done()), 4000 + text.length * 100); // not over the next line
       };
       audio.onended = () => (clearTimeout(limit), done());
       audio.onerror = () => (clearTimeout(limit), failed());
