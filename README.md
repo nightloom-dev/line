@@ -61,7 +61,7 @@ Open `http://localhost:5281`. Without any keys the web plays a recorded sample c
 
 ### Run a live call
 
-1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. On a trial account set `CALL_TO` to your verified number; `CALL_RECORD=1` records the call and logs its SID.
+1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. `CALL_TO` makes every call dial that number instead of the mission's (the sample missions use fictional numbers); `CALL_RECORD=1` records the call and logs its SID. A Twilio trial account cannot run a live call: it refuses the call's optional parameters, sends its requests without a signature and plays a test message instead of running the TwiML. Use an upgraded account, and accept the Predictive and Generative AI/ML Features Addendum in its Voice settings, which ConversationRelay needs.
 2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 

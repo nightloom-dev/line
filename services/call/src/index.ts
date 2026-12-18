@@ -30,13 +30,19 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     const params = new URLSearchParams(await readBody(req).catch(() => ""));
     // Twilio signs the exact URL it was given, which is PUBLIC_URL + the path we sent it.
     const signed = validSignature(twilio.authToken, twilio.publicUrl + req.url, params, header(req, "x-twilio-signature"));
-    if (!signed) return closed(res, 403);
+    if (!signed) {
+      // Names only, never values: enough to tell a wrong token from a request that came unsigned.
+      const seen = Object.keys(req.headers).filter((h) => /twilio|content-type|user-agent/.test(h));
+      console.error(`call: refused a request to /${route} (signature); fields: ${[...params.keys()].join(",") || "none"}; headers: ${seen.join(",")}`);
+      return closed(res, 403);
+    }
     const session = sessions.get(id);
     if (route === "status") {
       session?.status(params.get("CallStatus") ?? "");
       return closed(res, 204);
     }
     // A call that ended before it was answered hangs up instead of hearing an application error.
+    console.log(`call: TwiML served${session ? "" : " (no such call: hang up)"}`);
     res.writeHead(200, { "Content-Type": "text/xml" }).end(session?.twiml(twilio) ?? hangupTwiml);
   });
 
@@ -55,6 +61,7 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     // ponytail: the relay handshake is not signature-checked; the call id is a random UUID only Twilio and
     // the browser know. Check X-Twilio-Signature on the upgrade if that ever stops being enough.
     const ok = kind === "ws/call" ? !session && local : kind === "relay" && session?.awaitsRelay();
+    if (kind === "relay") console.log(`call: relay ${ok ? "connected" : "refused"}`);
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (kind === "relay") return session!.attachRelay(ws);
