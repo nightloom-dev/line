@@ -32,7 +32,7 @@ Other modes:
 
 - **UI:** [OpenUI](https://www.openui.com) (OpenUI Lang streamed by the model, rendered by the official React renderer) with our own card components.
 - **Tools:** [Monid](https://monid.ai): business lookup (maps and places), leverage research (web and Reddit search), statutes (Vaquill), parallel scout calls and SMS (AgentLine), letters (Lob), email (AgentMail).
-- **Voice:** Twilio Programmable Voice with Media Streams for the steered call, streaming speech-to-text with end-of-turn detection, streaming text-to-speech.
+- **Voice:** Twilio Programmable Voice with ConversationRelay for the steered call: Twilio does speech-to-text, end of turn, barge-in and text-to-speech; the call service gets and sends text.
 - **Models:** a fast model for decision cards, a stronger model for the mission and the summary.
 
 Details: [docs/SPEC.md](docs/SPEC.md). Who builds what: [docs/TASKS.md](docs/TASKS.md).
@@ -44,6 +44,15 @@ Early build. The web app shows the card library: each card rendered from sample 
 ```
 npm install
 npm run dev -w @line/web   # http://localhost:5281
+npm run dev                # the web, services/call (5303) and services/tools (5302) together
 npm run check              # typecheck, unit tests, dependency rules
 npm run e2e                # Playwright
 ```
+
+### Run a live call
+
+1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. On a trial account set `CALL_TO` to your verified number; `CALL_RECORD=1` records the call and logs its SID.
+2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
+3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
+
+Details: [docs/modules/call.md](docs/modules/call.md).

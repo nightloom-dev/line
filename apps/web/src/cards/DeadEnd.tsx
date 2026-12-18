@@ -1,6 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { OctagonX } from "lucide-react";
-import { DeadEndProps } from "./contract";
+import { DeadEndProps } from "@line/contract";
 import { useTap } from "./tap";
 
 export const DeadEnd = defineComponent({

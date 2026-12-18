@@ -1,6 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { BadgeDollarSign } from "lucide-react";
-import { OfferProps } from "./contract";
+import { OfferProps } from "@line/contract";
 import { useTap } from "./tap";
 
 export const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;

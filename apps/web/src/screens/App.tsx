@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
-import type { ClientEvent, ServerEvent } from "../cards/contract";
+import type { ClientEvent, ServerEvent, Start } from "@line/contract";
 import { httpTools } from "../tools/client";
 import { missionFor, type Bill } from "./billStore";
 import { Bills } from "./Bills";
 import { LiveCall } from "./LiveCall";
-import { Mission, missions, type CallPlan } from "./Mission";
+import { customer, Mission, missions, type CallPlan } from "./Mission";
 import { Practice, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
@@ -30,7 +30,7 @@ type View =
   | { at: "shared"; result?: PracticeResult }
   | { at: "scout"; plan: CallPlan }
   | { at: "text"; plan: CallPlan; phone: string }
-  | { at: "call"; plan: CallPlan; business: string; contact?: Mission["contact"] };
+  | { at: "call"; plan: CallPlan; business: string; phone?: string; contact?: Mission["contact"] };
 
 // Links into the app: #bills opens the Bills board, #practice a practice, #practice-result?… a shared result.
 const fromHash = (hash: string): View => {
@@ -70,7 +70,7 @@ export function App() {
         }}
       />
     );
-  if (view.at === "call") return <CallFlow {...view} bill={bill} onSaveBill={setBill} onDone={toMission} />;
+  if (view.at === "call") return <CallFlow {...view} mission={mission} bill={bill} onSaveBill={setBill} onDone={toMission} />;
   if (view.at === "text")
     return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
   if (view.at === "scout" && mission.scout)
@@ -81,7 +81,7 @@ export function App() {
         tools={httpTools}
         demo={loadDemo}
         pollMs={1500 / speed}
-        onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name })}
+        onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name, phone: business.phone })}
         onBack={toMission}
       />
     );
@@ -91,7 +91,7 @@ export function App() {
       mission={mission}
       onBills={() => setView({ at: "bills" })}
       onPractice={mission.plan && (() => setView({ at: "practice" }))}
-      onCall={(plan) => setView({ at: "call", plan, business: mission.business, contact: mission.contact })}
+      onCall={(plan) => setView({ at: "call", plan, business: mission.business, phone, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
       onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}
     />
@@ -99,7 +99,10 @@ export function App() {
 }
 
 type CallFlowProps = {
+  mission: Mission;
   business: string;
+  /** The number a live call dials: the mission's, or the business picked in Scout. */
+  phone?: string;
   contact?: Mission["contact"];
   plan: CallPlan;
   /** The saved bill this call renegotiates: the Summary can write the result back to it. */
@@ -108,17 +111,36 @@ type CallFlowProps = {
   onDone: () => void;
 };
 
-function CallFlow({ business, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
+/** What a live call starts with: the mission as the brain reads it, the plan the user set, the number. */
+const startEvent = (mission: Mission, business: string, phone: string, plan: CallPlan): Start => ({
+  type: "start",
+  mission: {
+    goal: mission.goal,
+    business,
+    customer: customer.name,
+    target: plan.target,
+    redLines: mission.redLines.filter((r) => plan.redLines.includes(r.id)).map((r) => r.label),
+    facts: [
+      ...(mission.plan ? [`${mission.plan.name} at $${mission.plan.price}/mo, ${mission.plan.note}`] : []),
+      ...mission.leverage.map((l) => l.text),
+    ],
+    phone,
+  },
+});
+
+function CallFlow({ mission, business, phone, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const call = useRef<Call | null>(null);
+  // ponytail: a live call needs a number; without one (a Scout row with none listed) it replays instead.
+  const replay = !(live && phone);
   useEffect(() => {
     setEvents([]);
     const onEvent = (event: ServerEvent) => setEvents((all) => [...all, event]);
-    // ponytail: the plan (target, red lines) and, from Scout, the number are not sent: SPEC §4 has no event
-    // for them yet. A replay plays the mission's sample log whatever business was picked.
-    const c = (call.current = live
-      ? connectCall(crypto.randomUUID(), onEvent)
-      : replayCall(sampleLogs[sample], onEvent, speed));
+    // A replay plays the mission's sample log whatever business was picked.
+    const c = (call.current =
+      phone && !replay
+        ? connectCall(crypto.randomUUID(), startEvent(mission, business, phone, plan), onEvent)
+        : replayCall(sampleLogs[sample], onEvent, speed));
     return () => c.close();
   }, []);
   const send = (event: ClientEvent) => call.current?.send(event);
@@ -127,7 +149,7 @@ function CallFlow({ business, contact, plan, bill, onSaveBill, onDone }: CallFlo
     <Summary
       events={events}
       business={business}
-      sample={!live}
+      sample={replay}
       contact={contact}
       demo={loadDemo}
       bill={bill}
@@ -135,6 +157,6 @@ function CallFlow({ business, contact, plan, bill, onSaveBill, onDone }: CallFlo
       onDone={onDone}
     />
   ) : (
-    <LiveCall events={events} send={send} business={business} target={plan.target} sample={!live} onExit={onDone} />
+    <LiveCall events={events} send={send} business={business} target={plan.target} sample={replay} onExit={onDone} />
   );
 }

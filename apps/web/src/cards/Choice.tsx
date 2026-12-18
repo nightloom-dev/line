@@ -1,6 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { ListChecks } from "lucide-react";
-import { ChoiceProps } from "./contract";
+import { ChoiceProps } from "@line/contract";
 import { useTap } from "./tap";
 
 export const Choice = defineComponent({

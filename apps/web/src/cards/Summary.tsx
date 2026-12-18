@@ -1,6 +1,6 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { BellRing, CircleCheck, FileText, Mail } from "lucide-react";
-import { SummaryProps } from "./contract";
+import { SummaryProps } from "@line/contract";
 import { usd } from "./Offer";
 import { useTap } from "./tap";
 

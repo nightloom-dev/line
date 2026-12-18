@@ -13,7 +13,7 @@ Line places a phone call to a business on the user's behalf and lets the user st
 ### 1.2 Modes
 | Mode | What happens | Channel |
 | --- | --- | --- |
-| Steered call | One live call, user decides through cards | Twilio voice (Media Streams) |
+| Steered call | One live call, user decides through cards | Twilio voice (ConversationRelay) |
 | Scout | Up to 5 parallel calls with the same question, answers go into a table | Monid AgentLine `place-calls` |
 | Text | Same cards over SMS | Monid AgentLine `send-messages`, `list-messages` |
 | Practice | AI operator with a hidden floor, no phone | Model only |

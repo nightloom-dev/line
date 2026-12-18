@@ -9,8 +9,7 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
   src/main.tsx, main.css            entry (/gallery or the app), colours, base styles, page layout, the line motif
   src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary, Card (renders
                                      OpenUI Lang, emits taps, reads a finished card's props), Gallery (dev page
-                                     with every card), contract.ts (call events and card schemas; moves to
-                                     packages/contract)
+                                     with every card)
   src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice, App (Mission → Live call
                                      → Summary, or Mission → Scout → Live call, or Mission → Text), screens.css;
                                      TextThread (Text mode: SMS thread, offers as cards), FollowUp (email or
@@ -19,21 +18,25 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      versioned key, checked on read; days left; the Mission for a bill);
                                      Practice (the live-call screen against an AI operator, the result card,
                                      the share link and the read-only shared result)
-  src/call/                          client.ts: call socket client; replays contract sample logs offline;
-                                     samples/ (sample logs and a recorded practice until packages/contract
-                                     ships them)
+  src/call/                          client.ts: call socket client (sends `start` first); replays sample
+                                     logs offline; samples/ (sample logs and a recorded practice, loaded
+                                     with Vite ?raw, so they stay here)
   src/tools/                         client.ts: the one client for the tools API (unreachable vs. an error, the
                                      demo fallback, when a billed request repeats its request id); demo.ts:
                                      made-up data, labelled as demo, that stands in when the tools service is
                                      not running (development only: scout calls, texts, letter and email previews)
-services/call/             naezo     process 1: Twilio call, Media Streams, call state machine, DTMF, join,
-                                     web socket for the live call; hosts speech, brain, practice
+services/call/             naezo     process 1: Twilio call over ConversationRelay (Twilio does STT, TTS,
+                                     end of turn, barge-in; we get text), call state machine, DTMF, web
+                                     socket for the live call, practice mode; hosts brain. index.ts (routes),
+                                     session.ts (one call), twilio.ts (REST, signature, TwiML), brain.ts
+                                     (stand-in until services/brain lands). docs/modules/call.md
 services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
 services/brain/            naezo     library: utterance → card (OpenUI Lang), tap → spoken line, red lines, disclosure
 services/practice/         naezo     library: AI operator with a hidden floor (text and voice)
 services/tools/            unwinned  process 2: Monid client, lookup, leverage, statutes, scout calls, SMS,
                                      letters, email, receipts (source and cost)
-packages/contract/         naezo     call events web ⇄ call (SPEC §4): types, validators, sample logs
+packages/contract/         naezo     call events web ⇄ call (SPEC §4) incl. `start`, card props: types,
+                                     validators. docs/modules/contract.md
 packages/tools-api/        unwinned  tools HTTP API web ⇄ tools: request and response types, validators
 docs/                      unwinned  SPEC, TASKS, this map
 ```
@@ -57,22 +60,22 @@ services/tools ► packages/tools-api
 ## Runtime
 
 ```
-browser ── /ws/call/:id ────► services/call  ◄── /twilio/media ── Twilio
+browser ── /ws/call/:id ────► services/call  ◄── /twiml, /status (HTTP), /relay (WS) ── Twilio
    │                              │ speech, brain, practice (in process)
    └──── /api/tools/* ────► services/tools ──► Monid (AgentLine, lookup, search, letters, email)
 ```
 
-- Two Node processes. In development Vite proxies `/ws` and `/twilio` to `services/call` and `/api/tools` to `services/tools` (`TOOLS_PORT`, default 5302); in production one domain does the same routing.
-- Until the call service is live, `apps/web/src/call/` replays the sample logs from `packages/contract`, so the web never waits for telephony.
+- Two Node processes. In development Vite proxies `/ws/call` to `services/call` (`CALL_PORT`, default 5303) and `/api/tools` to `services/tools` (`TOOLS_PORT`, default 5302); `npm run dev` at the root starts all three. Twilio reaches `services/call` directly through a tunnel at `PUBLIC_URL`; the call service refuses `/ws/call` from the tunnel.
+- Without `?live`, `apps/web/src/call/` replays the sample logs, so the web never waits for telephony.
 
 ## Flows
 
-- **Steered call:** web `POST /api/tools/mission` (leverage) → user taps Call → `services/call` dials → speech turns audio into turns → brain sends a `card` event → user taps → `tap` → brain → speech says the line.
+- **Steered call:** web `POST /api/tools/mission` (leverage) → user taps Call → `start` (mission, red lines, phone) → `services/call` dials over Twilio REST → Twilio fetches `/twiml/:id` and opens `/relay/:id` (ConversationRelay) → each finished turn → brain → `card` event → user taps → `tap` → brain → the line goes back as text and Twilio speaks it.
 - **Scout:** web `/api/tools/lookup` (places) → `/api/tools/scout` with place ids (the tools service dials only numbers its lookup listed) → Monid `place-calls` (up to 5) → polling `/api/tools/scout?calls=` → transcripts → comparison table → tap a row starts a steered call. `/api/tools/scout/stop` hangs one call up.
 - **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards. Until the brain takes texts, a fixed rule in `TextThread` turns a monthly price into an Offer card; other texts stay plain messages. A tap or a quick reply only drafts the text; only Send sends it, with a request id (one text per send, even when repeated).
 - **Follow-up:** Summary → `/api/tools/email/preview` or `/letter/preview` → the user edits and approves → `/email/send` or `/letter/send` with a request id (a letter asks a second time) → receipt. In development without the tools service the preview is the labelled demo and sending is off.
 - **Bills:** Mission → Bills (or `#bills`) ⇄ localStorage, nothing on a server → Renegotiate → the Mission built for that bill → the usual call → its Summary saves the new price and promo end back to the bill.
-- **Practice:** Mission "Practice first" (or `#practice`) → web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen. Until N6 lands, the web replays the recorded practice log instead. The result card's share link, `/#practice-result?from=89&to=55&moves=3`, holds only the result; opening it shows the card read-only with "Try it yourself".
+- **Practice:** Mission "Practice first" (or `#practice`) → web → `/ws/call/:id` with `start` carrying a persona → `services/call` lets the brain play the operator instead of Twilio; the screen is the live-call screen. The web still replays the recorded practice log until its Practice screen sends that `start`. The result card's share link, `/#practice-result?from=89&to=55&moves=3`, holds only the result; opening it shows the card read-only with "Try it yourself".
 
 ## Stack
 

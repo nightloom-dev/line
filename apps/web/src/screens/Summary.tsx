@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { ofType } from "../call/client";
 import { Card, propsOf } from "../cards/Card";
-import { SummaryProps, type ServerEvent, type Tap } from "../cards/contract";
+import { SummaryProps, type ServerEvent, type Tap } from "@line/contract";
 import { Facts } from "../cards/FactList";
 import { httpTools, type Tools } from "../tools/client";
 import type { Bill } from "./billStore";

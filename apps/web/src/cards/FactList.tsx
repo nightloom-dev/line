@@ -1,7 +1,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { Check, ClipboardList } from "lucide-react";
 import type { z } from "zod";
-import { FactListProps } from "./contract";
+import { FactListProps } from "@line/contract";
 
 /** The fact list itself; the live-call and summary screens use it outside OpenUI too. */
 export function Facts({ facts, title }: z.infer<typeof FactListProps>) {

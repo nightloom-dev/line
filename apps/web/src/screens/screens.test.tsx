@@ -2,7 +2,7 @@ import type { Business, ScoutCall, ScoutResponse } from "@line/tools-api";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sampleLogs } from "../call/client";
-import type { ServerEvent } from "../cards/contract";
+import type { ServerEvent } from "@line/contract";
 import { ToolsError, Unreachable, type Tools } from "../tools/client";
 import { Bills } from "./Bills";
 import { loadBills, missionFor, saveBills } from "./billStore";

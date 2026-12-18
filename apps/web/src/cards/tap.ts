@@ -1,5 +1,5 @@
 import { useIsStreaming, useTriggerAction, type ActionEvent } from "@openuidev/react-lang";
-import type { Tap } from "./contract";
+import type { Tap } from "@line/contract";
 
 const TAP = "tap";
 

@@ -1,0 +1,215 @@
+// One call: the web socket that steers it, and either a Twilio ConversationRelay socket (live) or the
+// practice operator. Turns from the other side go through the brain into cards; taps come back as lines.
+import { ClientEvent, ServerEvent, type Mission, type Persona, type Start } from "@line/contract";
+import type { WebSocket } from "ws";
+import { z } from "zod";
+import type * as stub from "./brain.ts";
+import type { Card, Turn } from "./brain.ts";
+import { hangUp, placeCall, relayTwiml, twilioEnv, type TwilioEnv } from "./twilio.ts";
+
+/** The brain's interface: services/brain exports the same functions. */
+export type Brain = typeof stub;
+export type Session = ReturnType<typeof createSession>;
+type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; onEnd: () => void };
+type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
+type State = Extract<ServerEvent, { type: "state" }>["state"];
+type Line = { text: string } | { refused: string };
+
+/** What ConversationRelay sends us (twilio.com: ConversationRelay WebSocket messages); others are ignored. */
+const RelayMessage = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("setup"), callSid: z.string().optional() }),
+  z.object({ type: z.literal("prompt"), voicePrompt: z.string(), last: z.boolean() }),
+  z.object({ type: z.literal("interrupt"), utteranceUntilInterrupt: z.string().optional() }),
+  z.object({ type: z.literal("dtmf"), digit: z.string() }),
+  z.object({ type: z.literal("error"), description: z.string().optional() }),
+]);
+/** What we send ConversationRelay. Only these types: Twilio drops the socket after ten unknown ones. */
+type RelayOut = { type: "text"; token: string; last: true } | { type: "sendDigits"; digits: string } | { type: "end" };
+
+const finalStatuses = new Set(["completed", "busy", "failed", "no-answer", "canceled"]);
+
+const parseJson = (data: unknown): unknown => {
+  try {
+    return JSON.parse(String(data));
+  } catch {
+    return undefined;
+  }
+};
+
+export function createSession(id: string, web: WebSocket, { brain, env, holdMs, onEnd }: Deps) {
+  let mission: Mission | undefined;
+  let persona: Persona | undefined; // set in practice: no phone, the brain plays the operator
+  let relay: WebSocket | undefined;
+  let placed: { twilio: TwilioEnv; sid: string } | undefined;
+  let state: State | undefined;
+  let ended = false;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const transcript: Turn[] = [];
+  const facts: string[] = [];
+  const cards = new Map<string, Card>();
+  // Turns from the other side are heard one at a time, so their events keep the order they were said in.
+  let turns = Promise.resolve();
+
+  /** Every event is checked against the contract before it leaves; `at` is epoch milliseconds. */
+  const emit = (event: NoAt<ServerEvent>) => {
+    const parsed = ServerEvent.safeParse({ ...event, at: Date.now() });
+    if (!parsed.success) return console.error("call: dropped an invalid event", event.type, parsed.error.issues);
+    if (web.readyState === web.OPEN) web.send(JSON.stringify(parsed.data));
+  };
+  const toRelay = (message: RelayOut) => {
+    if (relay && relay.readyState === relay.OPEN) relay.send(JSON.stringify(message));
+  };
+  const setState = (next: State) => {
+    if (next !== state) emit({ type: "state", state: (state = next) });
+  };
+  const addFact = (text: string) => {
+    facts.push(text);
+    emit({ type: "fact", id: `fact-${facts.length}`, text });
+  };
+
+  /** Line says `text`: into the call, or to the practice operator, who then answers. */
+  const speak = (text: string) => {
+    transcript.push({ speaker: "line", text });
+    emit({ type: "utterance", speaker: "line", text, final: true });
+    if (!persona) return toRelay({ type: "text", token: text, last: true });
+    const p = persona;
+    turn(() => brain.operatorReply(p, [...transcript]));
+  };
+
+  /** The other side finished a turn: show it, let the brain read it, then show what it found. */
+  const turn = (said: () => Promise<string>) => {
+    turns = turns
+      .then(async () => {
+        const text = await said();
+        if (ended || !mission) return;
+        emit({ type: "utterance", speaker: "agent", text, final: true });
+        const before = [...transcript];
+        transcript.push({ speaker: "agent", text });
+        const heard = await brain.hear(mission, before, text);
+        if (ended) return;
+        if (heard.state) setState(heard.state);
+        if (heard.menu) emit({ type: "menu", step: heard.menu.step });
+        heard.facts.forEach(addFact);
+        if (heard.card) show(heard.card);
+        const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
+        if (digits) toRelay({ type: "sendDigits", digits });
+      })
+      .catch((error) => console.error("call: a turn failed", error));
+  };
+
+  const show = (card: Card) => {
+    cards.set(card.id, card);
+    const expiresAt = card.expiresAt ? Date.parse(card.expiresAt) : NaN;
+    emit({ type: "card", id: card.id, openui: card.openui, ...(Number.isFinite(expiresAt) && { expiresAt }) });
+    // SPEC §5: no tap within 3 s → a hold phrase, once per card.
+    // ponytail: live calls only, the practice operator never hangs up on silence.
+    clearTimeout(holdTimer);
+    if (!persona) holdTimer = setTimeout(() => !ended && speak(brain.holdPhrase()), holdMs);
+  };
+
+  /** A tap or free text became a line: speak it, or show why Line will not say it. */
+  const steer = async (line: Promise<Line>) => {
+    clearTimeout(holdTimer);
+    const result = await line.catch((error) => void console.error("call: the brain failed a line", error));
+    if (!result || ended) return;
+    if ("refused" in result) addFact(result.refused);
+    else speak(result.text);
+  };
+
+  const start = async (event: Start) => {
+    if ("practice" in event) {
+      persona = event.practice;
+      mission = {
+        goal: `Lower the ${persona.product} price from $${persona.price} a month`,
+        business: persona.company,
+        customer: "a customer",
+        redLines: [],
+        facts: [],
+      };
+      setState("human");
+      return speak(brain.openingLine(mission));
+    }
+    const { phone, ...m } = event.mission;
+    mission = m;
+    setState("dialing"); // until the brain hears a menu, hold music or a person
+    const twilio = twilioEnv(env);
+    if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
+    try {
+      placed = { twilio, sid: await placeCall(twilio, id, phone) };
+      if (ended) await hangUp(twilio, placed.sid); // the user hung up while it was being placed
+    } catch (error) {
+      await end(`The call did not go through: ${(error as Error).message}`);
+    }
+  };
+
+  const end = async (reason?: string) => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(holdTimer);
+    toRelay({ type: "end" }); // nothing follows <Connect> in the TwiML, so Twilio hangs up
+    // Still ringing (no relay yet): cancel it rather than let it ring into a call nobody steers.
+    if (placed && !relay) hangUp(placed.twilio, placed.sid).catch((error) => console.error("call: hang-up failed", error.message));
+    if (reason) addFact(reason);
+    setState("ended");
+    if (mission) {
+      const openui = await brain.summaryFor(mission, [...transcript], [...facts]).catch((error) => {
+        console.error("call: no summary", error);
+        return `root = Summary(${JSON.stringify(reason ?? "The call ended")})`;
+      });
+      emit({ type: "summary", openui });
+    }
+    onEnd();
+  };
+
+  web.on("message", (data) => {
+    const parsed = ClientEvent.safeParse(parseJson(data));
+    if (!parsed.success) return console.warn("call: the web sent an invalid event", parsed.error.issues);
+    const event = parsed.data;
+    if (event.type === "start") return mission ? undefined : void start(event);
+    if (!mission || ended) return;
+    if (event.type === "hangup") return void end();
+    if (event.type === "say") return void steer(brain.lineForSay(mission, [...transcript], event.text));
+    if (event.type === "join") return addFact("Joining the call from the browser is not available yet");
+    const card = cards.get(event.cardId);
+    if (!card) return console.warn("call: a tap on an unknown card", event.cardId);
+    void steer(brain.lineForTap(mission, [...transcript], card, event.action, event.value));
+  });
+  // Only the user can agree to anything, so a call they left hangs up.
+  web.on("close", () => void end());
+
+  return {
+    /** A live call that was placed and has no relay socket yet. */
+    awaitsRelay: () => Boolean(mission && !persona && !relay && !ended),
+    twiml: (twilio: TwilioEnv) => (mission && !ended ? relayTwiml(twilio, id, brain.openingLine(mission)) : undefined),
+    /** Twilio's status callback: a final status ends the call. */
+    status(callStatus: string) {
+      if (!finalStatuses.has(callStatus)) return;
+      placed = undefined; // already over at Twilio: nothing to hang up
+      void end(callStatus === "completed" ? undefined : `The call ended: ${callStatus}`);
+    },
+    attachRelay(ws: WebSocket) {
+      relay = ws;
+      ws.on("message", (data) => {
+        const parsed = RelayMessage.safeParse(parseJson(data));
+        if (!parsed.success || !mission) return; // `info` and message types we do not use
+        const message = parsed.data;
+        if (message.type === "setup") {
+          // Twilio speaks the welcome greeting from the TwiML as the call connects.
+          const greeting = brain.openingLine(mission);
+          transcript.push({ speaker: "line", text: greeting });
+          emit({ type: "utterance", speaker: "line", text: greeting, final: true });
+        } else if (message.type === "prompt") {
+          if (message.last) turn(async () => message.voicePrompt);
+          else emit({ type: "utterance", speaker: "agent", text: message.voicePrompt, final: false });
+        } else if (message.type === "interrupt") {
+          // The other side cut Line off: the transcript keeps only what was heard.
+          const cut = transcript.findLast((t) => t.speaker === "line");
+          if (cut && message.utteranceUntilInterrupt !== undefined) cut.text = message.utteranceUntilInterrupt;
+        } else if (message.type === "error") console.error("call: relay error", message.description);
+        // dtmf: the other side pressed a key; nothing to do with it.
+      });
+      // Without applicationReconnect a dropped socket ends the call, so this is the end either way.
+      ws.on("close", () => void end());
+    },
+  };
+}

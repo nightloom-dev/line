@@ -11,6 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev": "trap 'kill 0' EXIT; npm start -w @line/call & npm start -w @line/tools & npm run dev -w @line/web",
     "check": "npm run typecheck --workspaces --if-present && npm test --workspaces --if-present && npm run deps",
     "deps": "depcruise .",
     "e2e": "npm run e2e --workspaces --if-present"

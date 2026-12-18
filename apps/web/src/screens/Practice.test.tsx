@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { practiceLog } from "../call/client";
-import type { ServerEvent } from "../cards/contract";
+import type { ServerEvent } from "@line/contract";
 import { Practice, practiceResult, readShared, shareLink, SharedResult, type PracticeResult } from "./Practice";
 
 afterEach(() => {

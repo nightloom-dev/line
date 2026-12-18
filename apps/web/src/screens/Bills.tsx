@@ -1,7 +1,7 @@
 import { ArrowLeft, Pencil, Phone, Plus, ReceiptText, Save, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { z } from "zod";
-import type { SummaryProps } from "../cards/contract";
+import type { SummaryProps } from "@line/contract";
 import { usd } from "../cards/Offer";
 import { day } from "../cards/Summary";
 import { Bill, byPromoEnd, daysLeft, loadBills, promoStatus, saveBills } from "./billStore";

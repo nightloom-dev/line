@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { ofType, practiceLog, replayCall, type Call } from "../call/client";
 import { propsOf } from "../cards/Card";
-import { SummaryProps, type ClientEvent, type ServerEvent } from "../cards/contract";
+import { SummaryProps, type ClientEvent, type ServerEvent } from "@line/contract";
 import { usd } from "../cards/Offer";
 import { Savings, savingOf } from "../cards/Summary";
 import { LiveCall, PracticeNote } from "./LiveCall";
