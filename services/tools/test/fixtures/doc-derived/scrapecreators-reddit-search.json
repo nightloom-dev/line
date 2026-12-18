@@ -1,0 +1,27 @@
+{
+  "_docDerived": "Envelope: POST /v1/run 200 in https://monid.ai/openapi.json. Output fields: catalog card https://api.monid.ai/public/v1/providers/scrapecreators/endpoints/reddit/search. Replace with test/fixtures/live/scrapecreators-reddit-search.json.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVC",
+  "provider": "scrapecreators",
+  "endpoint": "/reddit/search",
+  "status": "COMPLETED",
+  "providerResponse": { "httpStatus": 200 },
+  "billing": { "reportedCost": { "currency": "USD", "value": 1880, "unit": "MICRO_DOLLAR" } },
+  "output": {
+    "success": true,
+    "posts": [
+      {
+        "id": "1abcdef",
+        "title": "Called Example ISP retention, got $55/mo for 12 months",
+        "selftext": "Asked for retention, mentioned the fiber offer, they matched it.",
+        "subreddit": "ExampleISP",
+        "author": "someone",
+        "score": 42,
+        "num_comments": 17,
+        "created_utc": 1765000000,
+        "permalink": "/r/ExampleISP/comments/1abcdef/called_example_isp_retention/",
+        "url": "https://www.reddit.com/r/ExampleISP/comments/1abcdef/called_example_isp_retention/"
+      }
+    ],
+    "after": null
+  }
+}

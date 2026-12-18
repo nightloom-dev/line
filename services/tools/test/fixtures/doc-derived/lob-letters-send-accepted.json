@@ -1,0 +1,9 @@
+{
+  "_docDerived": "POST /v1/run 202 in https://monid.ai/openapi.json; the catalog card https://api.monid.ai/public/v1/providers/lob/endpoints/letters/send says the run stays RUNNING for Lob's 4-hour cancellation window. Price from the same card.",
+  "runId": "01JH7Q2KX9MDF4ZB1N8RW3TCVP",
+  "provider": "lob",
+  "endpoint": "/letters/send",
+  "status": "RUNNING",
+  "price": { "type": "TIERED", "amount": { "value": 0.834, "currency": "USD" } },
+  "createdAt": "2026-12-17T12:00:00.000Z"
+}

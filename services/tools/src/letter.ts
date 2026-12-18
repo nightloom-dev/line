@@ -1,0 +1,31 @@
+// Follow-up letters through Lob: a free PDF proof first, then the paid send with the same body.
+import type { Address, LetterPreviewResponse, LetterRequest, LetterSendResponse } from "@line/tools-api";
+import { runTool, ToolsError } from "./monid.ts";
+
+const source = "Letter (Lob)";
+const maxSheets = 6; // Lob's send limit
+
+const lobAddress = (a: Address) => ({
+  name: a.name,
+  address_line1: a.line1,
+  address_line2: a.line2,
+  address_city: a.city,
+  address_state: a.state,
+  address_zip: a.zip,
+});
+const lobLetter = ({ to, from, html }: LetterRequest) => ({ to: lobAddress(to), from: lobAddress(from), file: html, color: false });
+
+export async function previewLetter(request: LetterRequest): Promise<LetterPreviewResponse> {
+  const run = await runTool({ provider: "lob", endpoint: "/letters/preview", source, maxCost: 0, input: { body: lobLetter(request) } });
+  const proof = run.output as { url?: string; pages?: number; sheets?: number; error?: unknown } | null;
+  if (!proof?.url) throw new ToolsError("provider_error", `Lob could not render the letter: ${JSON.stringify(proof?.error ?? "no proof")}`);
+  if (typeof proof.sheets === "number" && proof.sheets > maxSheets)
+    throw new ToolsError("bad_request", `The letter is ${proof.sheets} sheets; Lob mails at most ${maxSheets}`);
+  return { proofUrl: proof.url, pages: proof.pages, sheets: proof.sheets, receipt: run.receipt };
+}
+
+/** Lob keeps the run RUNNING through its 4-hour cancellation window; stopping the run cancels the letter. */
+export async function sendLetter(request: LetterRequest): Promise<LetterSendResponse> {
+  const run = await runTool({ provider: "lob", endpoint: "/letters/send", source, maxCost: 2, input: { body: lobLetter(request) } });
+  return { letterId: run.runId, status: run.status === "COMPLETED" ? "mailed" : "scheduled", receipt: run.receipt };
+}

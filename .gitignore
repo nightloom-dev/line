@@ -5,3 +5,6 @@ dist/
 !.env.example
 test-results/
 playwright-report/
+
+# probe recordings carry real numbers, inboxes and transcripts; commit only scrubbed copies
+services/tools/test/fixtures/live/
