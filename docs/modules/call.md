@@ -4,7 +4,7 @@ Process 1: the live call. The browser steers it over a WebSocket; Twilio [Conver
 
 ```sh
 npm start     # http://127.0.0.1:5303 (CALL_PORT to change); reads the repo root .env
-npm test      # vitest: fake Twilio REST, fake ConversationRelay client, stub brain; no network
+npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripted brain; no network
 ```
 
 ## Routes
@@ -22,11 +22,13 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, stub br
 2. Relay `setup`: Twilio is speaking the welcome greeting (`openingLine`), emitted as a `line` utterance.
 3. Each `prompt`: `last:false` becomes an `agent` utterance with `final:false`. `last:true` becomes a final `agent` utterance, then `brain.hear`, then `state` (when it changes), `menu`, `fact`s and the `card`, then `sendDigits` when the brain heard a menu (digits filtered to `0-9`, `w`, `#`, `*`). Turns are heard one at a time, in order.
 4. A card nobody taps for 3 s gets `holdPhrase()`, once per card.
-5. `tap` → `brain.lineForTap`, `say` → `brain.lineForSay`: a `text` result is spoken (`{type:"text", token, last:true}`) and emitted as a `line` utterance; a `refused` result is emitted as a fact and never spoken.
+5. `tap` → `brain.lineForTap`, `say` → `brain.lineForSay`: a `text` result is spoken (`{type:"text", token, last:true}`) and emitted as a `line` utterance; a `refused` result is emitted as a fact and never spoken. A tap with a value on an `InfoRequest` card (a PIN, the last digits) is spoken once with the real value; the utterance and the transcript get `It's ••••`, so the value never reaches the screen or the model again (SPEC §6).
 6. `interrupt`: the last `line` turn in the transcript is cut to `utteranceUntilInterrupt`. `dtmf` from the other side is ignored.
 7. The end: `hangup` (sends `{type:"end"}`; nothing follows `<Connect>`, so Twilio hangs up), a final status callback, the relay socket closing, or the web socket closing (a call nobody steers hangs up). Then state `ended` and `summary` from `brain.summaryFor`. A call that ends before the relay is up (still ringing) is hung up over REST (`POST Calls/{sid}.json`, `Status=completed`), and a late TwiML request for it gets `<Hangup/>`.
 
 Every event gets `at` (epoch ms) and is validated with `ServerEvent` before it is sent.
+
+When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once and the call goes on; the next turn tries again. A failed summary falls back to `Summary("<reason or The call ended>")`.
 
 ## Practice
 
@@ -44,7 +46,7 @@ Every event gets `at` (epoch ms) and is validated with `ServerEvent` before it i
 
 ## Brain
 
-`src/brain.ts` is a stand-in with the signatures of `services/brain` (fixed rules, no model). When the brain lands, `src/index.ts` imports it instead: `import * as stubBrain from "./brain.ts"` becomes `import * as brain from "@line/brain"` (plus the dependency in `package.json`). `createCallServer({ brain })` also takes one, which is how the tests script it.
+`@line/brain` ([brain.md](brain.md)), in process; its model key comes from the root `.env` that `npm start` loads. `createCallServer({ brain })` takes another implementation of the same functions: the tests inject `test/stub-brain.ts` (fixed rules, no model) with a scripted `hear` and `lineForTap`.
 
 ## Known limits
 

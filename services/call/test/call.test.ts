@@ -2,11 +2,13 @@
 // /relay/:id, and the stub brain with a scripted `hear` and `lineForTap`. No network beyond 127.0.0.1.
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
+import { connect } from "node:net";
 import type { AddressInfo } from "node:net";
+import type { Card, Heard, Turn } from "@line/brain";
 import type { ServerEvent } from "@line/contract";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import * as stub from "../src/brain.ts";
+import * as stub from "./stub-brain.ts";
 import { createCallServer } from "../src/index.ts";
 import { signature } from "../src/twilio.ts";
 
@@ -24,14 +26,20 @@ const mission = {
 
 const brain = {
   ...stub,
-  hear: vi.fn(async (_m: unknown, _t: unknown, said: string): Promise<stub.Heard> => {
+  hear: vi.fn(async (_m: unknown, _t: Turn[], said: string): Promise<Heard> => {
     if (said.includes("press 2")) return { state: "menu", menu: { digits: "2", step: "pressed 2 — billing" }, facts: [] };
+    if (said.includes("rate limit")) throw new Error("429 rate limited");
+    if (said.includes("PIN")) return { facts: [], card: { id: "pin-1", openui: 'root = InfoRequest("Account PIN", null, 4)' } };
     const price = /\$(\d+)/.exec(said)?.[1];
     if (!price) return { state: "human", facts: [] };
     return { state: "human", facts: [`Offer: $${price}/mo`], card: { id: `offer-${price}`, openui: `root = Offer("Internet 500", ${price})` } };
   }),
-  lineForTap: vi.fn(async (_m: unknown, _t: stub.Turn[], _c: stub.Card, action: string, value?: string | number) =>
-    action === "accept" ? { refused: "Accepting needs a new contract, which is a red line" } : { text: `Could you do ${value}?` },
+  lineForTap: vi.fn(async (_m: unknown, _t: Turn[], _c: Card, action: string, value?: string) =>
+    action === "accept"
+      ? { refused: "Accepting needs a new contract, which is a red line" }
+      : action === "send"
+        ? { text: `It's ${value}.` }
+        : { text: `Could you do ${value}?` },
   ),
 };
 
@@ -220,6 +228,48 @@ it("says the hold phrase once, 3 s after a card nobody tapped", async () => {
   await relay.until(has("text"));
   await vi.advanceTimersByTimeAsync(10_000);
   expect(relay.got).toEqual([{ type: "text", token: stub.holdPhrase(), last: true }]);
+});
+
+it("speaks an InfoRequest value once and keeps it masked on screen and in the transcript", async () => {
+  const { web, relay } = await liveCall("call-11");
+  relay.send({ type: "prompt", voicePrompt: "Can I get the account PIN?", last: true });
+  await web.until(has("card"));
+  web.send({ type: "tap", cardId: "pin-1", action: "send", value: "4471" });
+  await relay.until(has("text"));
+  expect(relay.got).toEqual([{ type: "text", token: "It's 4471.", last: true }]);
+  relay.send({ type: "prompt", voicePrompt: "Thanks, you are verified.", last: true });
+  await web.until((all) => all.filter((e) => e.type === "utterance" && e.speaker === "agent").length === 2);
+  expect(JSON.stringify(web.got)).not.toContain("4471");
+  expect(web.got).toContainEqual(expect.objectContaining({ type: "utterance", speaker: "line", text: "It's ••••" }));
+  expect(JSON.stringify(brain.hear.mock.calls.at(-1)![1])).not.toContain("4471");
+});
+
+it("says the hold phrase once when the brain throws, and the call goes on", async () => {
+  const { web, relay } = await liveCall("call-12");
+  relay.send({ type: "prompt", voicePrompt: "Sorry, rate limit test.", last: true });
+  await relay.until(has("text"));
+  relay.send({ type: "prompt", voicePrompt: "I can offer $60 a month.", last: true });
+  await web.until(has("card"));
+  expect(relay.got).toEqual([{ type: "text", token: stub.holdPhrase(), last: true }]);
+  expect(web.got.filter((e) => e.type === "utterance" && e.speaker === "line").map((e) => e.type === "utterance" && e.text)).toEqual([
+    stub.openingLine(mission),
+    stub.holdPhrase(),
+  ]);
+});
+
+it("survives an oversized message and a malformed request path", async () => {
+  const web = await socket<ServerEvent>("/ws/call/call-13");
+  web.send({ type: "say", text: "x".repeat(70_000) });
+  const raw = connect(Number(base.split(":")[1]), "127.0.0.1");
+  raw.on("error", () => {});
+  raw.end("GET //[ HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+  const post = connect(Number(base.split(":")[1]), "127.0.0.1");
+  post.on("error", () => {});
+  post.end("POST //[ HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const next = await socket<ServerEvent>("/ws/call/call-14"); // the process is still up
+  next.send({ type: "start", mission });
+  await next.until(has("state"));
 });
 
 it("ends with a summary when Twilio reports no answer", async () => {

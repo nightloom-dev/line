@@ -1,9 +1,9 @@
 // Process 1: the live call. The web steers over /ws/call/:id; Twilio fetches /twiml/:id, reports to
 // /status/:id and talks over /relay/:id (ConversationRelay: Twilio does speech, we do text).
 // Start with `npm start` in this folder; the npm script loads the repo root .env.
+import * as realBrain from "@line/brain";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
-import * as stubBrain from "./brain.ts";
 import { createSession, type Brain, type Session } from "./session.ts";
 import { hangupTwiml, twilioEnv, validSignature } from "./twilio.ts";
 
@@ -11,14 +11,14 @@ const maxBodyBytes = 64_000;
 const closed = (res: ServerResponse, status: number) => res.writeHead(status).end();
 
 export type CallServerOptions = {
-  /** The brain; until services/brain lands, a stub with the same functions. */
+  /** services/brain by default; tests inject a scripted one. */
   brain?: Brain;
   env?: NodeJS.ProcessEnv;
   /** How long a card waits for a tap before Line says a hold phrase (SPEC §5). */
   holdMs?: number;
 };
 
-export function createCallServer({ brain = stubBrain, env = process.env, holdMs = 3000 }: CallServerOptions = {}): Server {
+export function createCallServer({ brain = realBrain, env = process.env, holdMs = 3000 }: CallServerOptions = {}): Server {
   const sessions = new Map<string, Session>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxBodyBytes });
 
@@ -41,6 +41,7 @@ export function createCallServer({ brain = stubBrain, env = process.env, holdMs 
   });
 
   server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => socket.destroy()); // a client that resets mid-handshake must not crash the process
     const [, kind, id = ""] = /^\/(ws\/call|relay)\/([\w-]{1,64})$/.exec(path(req)) ?? [];
     const session = sessions.get(id);
     // Calls are started only from the web on this machine (Vite proxy), never through the public tunnel:
@@ -60,7 +61,7 @@ export function createCallServer({ brain = stubBrain, env = process.env, holdMs 
 }
 
 const publicHost = (env: NodeJS.ProcessEnv) => URL.parse(env.PUBLIC_URL ?? "")?.host;
-const path = (req: IncomingMessage) => new URL(req.url ?? "/", "http://call").pathname;
+const path = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://call")?.pathname ?? "";
 const header = (req: IncomingMessage, name: string) => [req.headers[name]].flat()[0];
 
 async function readBody(req: IncomingMessage): Promise<string> {

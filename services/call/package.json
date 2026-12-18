@@ -8,6 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@line/brain": "*",
     "@line/contract": "*",
     "ws": "^8.23.3",
     "zod": "^4.6.7"

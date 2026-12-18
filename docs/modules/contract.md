@@ -21,7 +21,7 @@ call → web
 ```
 
 - `at` and `expiresAt` are epoch milliseconds (numbers). The web only uses differences, so the sample logs keep call-relative times.
-- `mission.redLines` are the labels of the red lines the user left on; `mission.facts` are the plan and the leverage from the Mission screen; `phone` is E.164.
+- `mission.redLines` are the labels of the prohibitions the user left on ("No new contract"); a permission the user turned on ("Line may say I will cancel") goes into `mission.facts`, with the plan and the leverage from the Mission screen. `phone` is E.164.
 - `speaker: "agent"` is the business side (an IVR or a person); `"line"` is Line.
 - `ServerEvent` and `ClientEvent` validate at both ends: the call service checks every event before it sends it, the web drops a line that does not parse.
 

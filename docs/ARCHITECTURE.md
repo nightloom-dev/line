@@ -28,10 +28,12 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
 services/call/             naezo     process 1: Twilio call over ConversationRelay (Twilio does STT, TTS,
                                      end of turn, barge-in; we get text), call state machine, DTMF, web
                                      socket for the live call, practice mode; hosts brain. index.ts (routes),
-                                     session.ts (one call), twilio.ts (REST, signature, TwiML), brain.ts
-                                     (stand-in until services/brain lands). docs/modules/call.md
+                                     session.ts (one call), twilio.ts (REST, signature, TwiML).
+                                     docs/modules/call.md
 services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
-services/brain/            naezo     library: utterance → card (OpenUI Lang), tap → spoken line, red lines, disclosure
+services/brain/            naezo     library: utterance → card (OpenUI Lang), tap → spoken line, red lines, disclosure,
+                                     summary, and the practice operator until services/practice exists
+                                     (API: docs/modules/brain.md)
 services/practice/         naezo     library: AI operator with a hidden floor (text and voice)
 services/tools/            unwinned  process 2: Monid client, lookup, leverage, statutes, scout calls, SMS,
                                      letters, email, receipts (source and cost)

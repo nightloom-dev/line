@@ -1,14 +1,17 @@
 // One call: the web socket that steers it, and either a Twilio ConversationRelay socket (live) or the
 // practice operator. Turns from the other side go through the brain into cards; taps come back as lines.
+import type * as brainModule from "@line/brain";
+import type { Card, Turn } from "@line/brain";
 import { ClientEvent, ServerEvent, type Mission, type Persona, type Start } from "@line/contract";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import type * as stub from "./brain.ts";
-import type { Card, Turn } from "./brain.ts";
 import { hangUp, placeCall, relayTwiml, twilioEnv, type TwilioEnv } from "./twilio.ts";
 
-/** The brain's interface: services/brain exports the same functions. */
-export type Brain = typeof stub;
+/** What the call uses of services/brain; tests inject a scripted one. */
+export type Brain = Pick<
+  typeof brainModule,
+  "openingLine" | "holdPhrase" | "hear" | "lineForTap" | "lineForSay" | "summaryFor" | "operatorReply"
+>;
 export type Session = ReturnType<typeof createSession>;
 type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; onEnd: () => void };
 type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
@@ -67,13 +70,21 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     emit({ type: "fact", id: `fact-${facts.length}`, text });
   };
 
-  /** Line says `text`: into the call, or to the practice operator, who then answers. */
-  const speak = (text: string) => {
-    transcript.push({ speaker: "line", text });
-    emit({ type: "utterance", speaker: "line", text, final: true });
+  /**
+   * Line says `text`: into the call, or to the practice operator, who then answers (unless `answer` is
+   * false). The screen and the transcript get `shown`, so a secret is spoken once and never kept.
+   */
+  const speak = (text: string, { shown = text, answer = true } = {}) => {
+    transcript.push({ speaker: "line", text: shown });
+    emit({ type: "utterance", speaker: "line", text: shown, final: true });
     if (!persona) return toRelay({ type: "text", token: text, last: true });
     const p = persona;
-    turn(() => brain.operatorReply(p, [...transcript]));
+    if (answer) turn(() => brain.operatorReply(p, [...transcript]));
+  };
+  /** The brain threw (network, auth, rate limit): stall once and keep the call going. */
+  const stall = (error: unknown) => {
+    console.error("call: the brain failed", error instanceof Error ? error.message : error);
+    if (!ended) speak(brain.holdPhrase(), { answer: false });
   };
 
   /** The other side finished a turn: show it, let the brain read it, then show what it found. */
@@ -94,7 +105,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits) toRelay({ type: "sendDigits", digits });
       })
-      .catch((error) => console.error("call: a turn failed", error));
+      .catch(stall);
   };
 
   const show = (card: Card) => {
@@ -108,12 +119,12 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   };
 
   /** A tap or free text became a line: speak it, or show why Line will not say it. */
-  const steer = async (line: Promise<Line>) => {
+  const steer = async (line: Promise<Line>, secret = false) => {
     clearTimeout(holdTimer);
-    const result = await line.catch((error) => void console.error("call: the brain failed a line", error));
+    const result = await line.catch((error) => void stall(error));
     if (!result || ended) return;
     if ("refused" in result) addFact(result.refused);
-    else speak(result.text);
+    else speak(result.text, secret ? { shown: "It's ••••" } : {});
   };
 
   const start = async (event: Start) => {
@@ -172,8 +183,12 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (event.type === "join") return addFact("Joining the call from the browser is not available yet");
     const card = cards.get(event.cardId);
     if (!card) return console.warn("call: a tap on an unknown card", event.cardId);
-    void steer(brain.lineForTap(mission, [...transcript], card, event.action, event.value));
+    const value = event.value === undefined ? undefined : String(event.value);
+    // An InfoRequest value (a PIN, the last digits) is spoken once and masked everywhere else (SPEC §6).
+    const secret = value !== undefined && card.openui.trimStart().startsWith("root = InfoRequest(");
+    void steer(brain.lineForTap(mission, [...transcript], card, event.action, value), secret);
   });
+  web.on("error", (error) => console.warn("call: web socket error", error.message)); // `close` follows
   // Only the user can agree to anything, so a call they left hangs up.
   web.on("close", () => void end());
 
@@ -191,7 +206,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
       relay = ws;
       ws.on("message", (data) => {
         const parsed = RelayMessage.safeParse(parseJson(data));
-        if (!parsed.success || !mission) return; // `info` and message types we do not use
+        if (!parsed.success || !mission || ended) return; // `info` and message types we do not use
         const message = parsed.data;
         if (message.type === "setup") {
           // Twilio speaks the welcome greeting from the TwiML as the call connects.
@@ -208,6 +223,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         } else if (message.type === "error") console.error("call: relay error", message.description);
         // dtmf: the other side pressed a key; nothing to do with it.
       });
+      ws.on("error", (error) => console.warn("call: relay socket error", error.message)); // `close` follows
       // Without applicationReconnect a dropped socket ends the call, so this is the end either way.
       ws.on("close", () => void end());
     },

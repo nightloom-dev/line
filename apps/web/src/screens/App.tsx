@@ -111,22 +111,30 @@ type CallFlowProps = {
   onDone: () => void;
 };
 
-/** What a live call starts with: the mission as the brain reads it, the plan the user set, the number. */
-const startEvent = (mission: Mission, business: string, phone: string, plan: CallPlan): Start => ({
-  type: "start",
-  mission: {
-    goal: mission.goal,
-    business,
-    customer: customer.name,
-    target: plan.target,
-    redLines: mission.redLines.filter((r) => plan.redLines.includes(r.id)).map((r) => r.label),
-    facts: [
-      ...(mission.plan ? [`${mission.plan.name} at $${mission.plan.price}/mo, ${mission.plan.note}`] : []),
-      ...mission.leverage.map((l) => l.text),
-    ],
-    phone,
-  },
-});
+/**
+ * What a live call starts with: the mission as the brain reads it, the plan the user set, the number.
+ * The brain's red lines are prohibitions only; a permission the user turned on ("may-…") goes in as a fact.
+ */
+const startEvent = (mission: Mission, business: string, phone: string, plan: CallPlan): Start => {
+  const on = mission.redLines.filter((r) => plan.redLines.includes(r.id));
+  const permission = (r: { id: string }) => r.id.startsWith("may-");
+  return {
+    type: "start",
+    mission: {
+      goal: mission.goal,
+      business,
+      customer: customer.name,
+      target: plan.target,
+      redLines: on.filter((r) => !permission(r)).map((r) => r.label),
+      facts: [
+        ...(mission.plan ? [`${mission.plan.name} at $${mission.plan.price}/mo, ${mission.plan.note}`] : []),
+        ...mission.leverage.map((l) => l.text),
+        ...on.filter(permission).map((r) => r.label),
+      ],
+      phone,
+    },
+  };
+};
 
 function CallFlow({ mission, business, phone, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);

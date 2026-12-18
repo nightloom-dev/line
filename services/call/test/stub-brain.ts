@@ -1,10 +1,6 @@
-// Stand-in for services/brain until it lands: the same signatures, fixed rules instead of a model.
-// Swap: in index.ts import `* as brain from "@line/brain"` instead of this file.
-import type { Mission, Persona } from "@line/contract";
+// The brain's functions with fixed rules instead of a model, injected into the call server by the tests.
+import type { Card, Heard, Mission, Persona, Turn } from "@line/brain";
 
-export type Turn = { speaker: "agent" | "line"; text: string };
-export type Card = { id: string; openui: string; expiresAt?: string };
-export type Heard = { state?: "menu" | "hold" | "human"; menu?: { digits: string; step: string }; facts: string[]; card?: Card };
 type Line = { text: string } | { refused: string };
 
 let cards = 0;
@@ -27,7 +23,7 @@ export async function hear(_m: Mission, _transcript: Turn[], utterance: string):
   };
 }
 
-export async function lineForTap(_m: Mission, _t: Turn[], _card: Card, action: string, value?: string | number): Promise<Line> {
+export async function lineForTap(_m: Mission, _t: Turn[], _card: Card, action: string, value?: string): Promise<Line> {
   if (action === "accept") return { text: "Yes, let's do that." };
   if (action === "counter") return { text: `Could you do ${value} dollars a month?` };
   return { text: value === undefined ? action : `${action}: ${value}` };
