@@ -251,6 +251,82 @@ blockquote.card-title::after {
   color: var(--text);
 }
 
+/* ---------- Summary ---------- */
+
+.savings {
+  display: grid;
+  gap: 8px;
+}
+.savings-figure {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.savings-figure span {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+/* The whole bar is the old price; the neutral part is what is still paid, the accent part is saved. */
+.savings-bar {
+  height: 10px;
+  overflow: hidden;
+  background: var(--accent);
+  border-radius: 999px;
+}
+.savings-bar span {
+  display: block;
+  height: 100%;
+  background: color-mix(in oklch, var(--faint) 55%, var(--surface));
+  box-shadow: inset -2px 0 0 var(--surface);
+  animation: fill 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes fill {
+  from {
+    width: 100%;
+  }
+}
+.savings-legend {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 13px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.summary-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+}
+.summary-facts dt {
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.summary-facts dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 540;
+}
+.mono {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+}
+.btn svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -260,127 +336,6 @@ blockquote.card-title::after {
 
 /* ---------- Gallery (dev page) ---------- */
 
-.gallery {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 64px 24px 96px;
-}
-.gallery-head h1 {
-  max-width: 18ch;
-  margin: 0 0 14px;
-  font-size: clamp(34px, 5vw, 54px);
-  font-weight: 640;
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-.gallery-head h1 em {
-  font-style: normal;
-  color: var(--accent);
-}
-.gallery-head p {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--muted);
-}
-
-/* The motif: a call is a line, and a pulse travels along it. */
-.signal {
-  position: relative;
-  height: 1px;
-  margin: 36px 0 44px;
-  background: var(--line);
-  overflow: hidden;
-}
-.signal::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 -160px;
-  width: 160px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: travel 3.2s linear infinite;
-}
-@keyframes travel {
-  to {
-    left: 100%;
-  }
-}
-
-.gallery-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 40px;
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .gallery-body {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* The same line, vertical: each card hangs off the call at the moment it arrived. */
-.line {
-  position: relative;
-  display: grid;
-  gap: 32px;
-  margin: 0;
-  padding: 0 0 0 32px;
-  list-style: none;
-}
-.line::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 6px;
-  width: 1px;
-  background: var(--line);
-}
-.line > li {
-  position: relative;
-  display: grid;
-  gap: 10px;
-  max-width: 560px;
-}
-.line > li::before {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: -32px;
-  box-sizing: border-box;
-  width: 13px;
-  height: 13px;
-  background: var(--bg);
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-}
-.line > li:last-child::before {
-  background: var(--accent);
-  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 60%, transparent);
-  animation: live 1.8s ease-out infinite;
-}
-@keyframes live {
-  to {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
-.item-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--faint);
-}
-.item-meta time {
-  font-weight: 560;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.item-meta span {
-  font-family: var(--mono);
-  font-size: 12px;
-}
 .link {
   margin-left: auto;
   padding: 0;

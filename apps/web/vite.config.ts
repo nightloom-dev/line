@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 5281, strictPort: true },
   preview: { port: 5281, strictPort: true },
-  test: { environment: "jsdom", include: ["src/**/*.test.tsx"] },
+  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

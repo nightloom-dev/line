@@ -6,16 +6,17 @@ import { FactList } from "./FactList";
 import { InfoRequest } from "./InfoRequest";
 import { Offer } from "./Offer";
 import { Receipt } from "./Receipt";
+import { Summary } from "./Summary";
 import { toTap } from "./tap";
 import "./cards.css";
 
-/** Every card the brain can write. Any of them can be the program's `root`. */
+/** Every card the brain can write, and the call summary. Any of them can be the program's `root`. */
 export const library = createLibrary({
-  components: [Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt],
+  components: [Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary],
 });
 
 type Props = {
-  /** `id` of the `card` event (SPEC §4); taps carry it back. */
+  /** `id` of the `card` event (SPEC §4), or "summary"; taps carry it back. */
   cardId: string;
   /** OpenUI Lang, complete or still streaming. */
   openui: string;

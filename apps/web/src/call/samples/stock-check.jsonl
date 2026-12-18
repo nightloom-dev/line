@@ -1,0 +1,16 @@
+{"type":"state","state":"dialing","at":0}
+{"type":"state","state":"human","at":3500}
+{"type":"utterance","speaker":"agent","text":"Riverside Cycles, this is Sam.","final":true,"at":4100}
+{"type":"fact","id":"agent","text":"Sam, Riverside Cycles","at":4300}
+{"type":"utterance","speaker":"line","text":"Hi Sam, this is an AI assistant calling on behalf of Alex Rivera. This call may be recorded. Do you have a Shimano 105 cassette, 11-34, in stock?","final":true,"at":5000}
+{"type":"utterance","speaker":"agent","text":"Let me check","final":false,"at":13000}
+{"type":"utterance","speaker":"agent","text":"Let me check. Yeah, we've got two: a twelve-speed for eighty-nine and an eleven-speed for sixty-four. Which one do you need?","final":true,"at":21000}
+{"type":"fact","id":"stock","text":"In stock: 105 cassette 11-34, 12-speed ($89) and 11-speed ($64)","at":21400}
+{"type":"card","id":"choice-1","openui":"root = Choice(\"Which cassette should Sam hold?\", [\"12-speed, $89\", \"11-speed, $64\"])","at":22000}
+{"type":"tap","cardId":"choice-1","action":"choose","value":"12-speed, $89","at":26000}
+{"type":"utterance","speaker":"line","text":"The twelve-speed, please. Could you hold it until 6 pm today under Alex?","final":true,"at":26600}
+{"type":"utterance","speaker":"agent","text":"Sure, it'll be behind the counter under Alex until six.","final":true,"at":32000}
+{"type":"fact","id":"hold","text":"Held until 6 pm today under Alex","at":32400}
+{"type":"utterance","speaker":"line","text":"Thanks, Sam. Bye!","final":true,"at":34000}
+{"type":"state","state":"ended","at":35500}
+{"type":"summary","openui":"root = Summary(\"12-speed 105 cassette (11-34, $89) held until 6 pm today under Alex\", \"Sam, Riverside Cycles\")","at":36500}

@@ -1,0 +1,33 @@
+{"type":"state","state":"dialing","at":0}
+{"type":"state","state":"menu","at":4200}
+{"type":"utterance","speaker":"agent","text":"Thank you for calling Brightwave. For billing, press 2. For technical support, press 3.","final":true,"at":5200}
+{"type":"menu","step":"pressed 2 — billing","at":9800}
+{"type":"utterance","speaker":"agent","text":"To change your plan, press 1. To cancel or lower your service, press 4.","final":true,"at":11000}
+{"type":"menu","step":"pressed 4 — lower service","at":16500}
+{"type":"state","state":"hold","at":18000}
+{"type":"state","state":"human","at":63000}
+{"type":"utterance","speaker":"agent","text":"Thanks for holding, this is Maria","final":false,"at":63400}
+{"type":"utterance","speaker":"agent","text":"Thanks for holding, this is Maria on the loyalty team. Who am I speaking with?","final":true,"at":64600}
+{"type":"fact","id":"agent","text":"Maria, loyalty team","at":64700}
+{"type":"utterance","speaker":"line","text":"Hi Maria, this is an AI assistant calling on behalf of Alex Rivera. This call may be recorded. Alex would like to lower the monthly bill on this account.","final":true,"at":66200}
+{"type":"utterance","speaker":"agent","text":"Sure, I can help with that. Can I get the account number?","final":true,"at":75000}
+{"type":"utterance","speaker":"line","text":"It's 8802 4471.","final":true,"at":77000}
+{"type":"fact","id":"account","text":"Account 8802 4471, Alex Rivera","at":82600}
+{"type":"utterance","speaker":"agent","text":"Thank you. I see Internet 500 at eighty-nine dollars a month. Your promotional rate ended October 31st.","final":true,"at":84000}
+{"type":"fact","id":"plan","text":"Internet 500 at $89/mo, promo ended Oct 31","at":84500}
+{"type":"utterance","speaker":"agent","text":"I can offer Internet 500 at sixty-five dollars a month for twelve months, no contract. After that it goes back to eighty-nine.","final":true,"at":91000}
+{"type":"card","id":"offer-1","openui":"root = Offer(\"Internet 500\", 65, \"12 months\", false, 89, [50, 55], \"Cascade Fiber sells 500 Mbps for $45/mo at this address\")","at":92000}
+{"type":"tap","cardId":"offer-1","action":"counter","value":50,"at":97000}
+{"type":"utterance","speaker":"line","text":"Could you do fifty dollars? Cascade Fiber sells 500 megabits for forty-five at this address.","final":true,"at":97700}
+{"type":"utterance","speaker":"agent","text":"Let me see what I can do","final":false,"at":104000}
+{"type":"utterance","speaker":"agent","text":"Let me see what I can do. Okay, I can do fifty dollars a month for twelve months, no contract. After twelve months it goes to seventy-nine.","final":true,"at":111000}
+{"type":"card","id":"offer-2","openui":"root = Offer(\"Internet 500, loyalty rate\", 50, \"12 months\", false, 79, [45], \"Cascade Fiber sells 500 Mbps for $45/mo at this address\")","at":112000}
+{"type":"tap","cardId":"offer-2","action":"accept","at":118000}
+{"type":"utterance","speaker":"line","text":"That works. Please apply it, and could you give me a confirmation number?","final":true,"at":118700}
+{"type":"utterance","speaker":"agent","text":"Done. The new rate of fifty dollars starts on your next bill. Your confirmation number is B W 4 8 2 1 3 K.","final":true,"at":124000}
+{"type":"fact","id":"price","text":"New price $50/mo for 12 months, then $79/mo","at":124400}
+{"type":"fact","id":"starts","text":"Starts on the next bill, Dec 28","at":124800}
+{"type":"fact","id":"confirmation","text":"Confirmation BW-48213-K","at":125200}
+{"type":"utterance","speaker":"line","text":"Thank you, Maria. That's all for today.","final":true,"at":128000}
+{"type":"state","state":"ended","at":130000}
+{"type":"summary","openui":"root = Summary(\"Internet 500 lowered to $50/mo for 12 months, no contract\", \"Maria, loyalty team\", \"BW-48213-K\", 89, 50, \"2027-12-14\")","at":131500}

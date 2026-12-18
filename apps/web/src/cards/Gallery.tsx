@@ -34,6 +34,11 @@ export const samples = [
     at: "06:40",
     openui: `root = FactList(["Agent: Maria, loyalty team", "Current plan: $89/mo, promo ended Oct 31", "New price starts on the next bill"], "Confirmed so far")`,
   },
+  {
+    id: "summary",
+    at: "08:10",
+    openui: `root = Summary("Internet 500 lowered to $50/mo for 12 months, no contract", "Maria, loyalty team", "BW-48213-K", 89, 50, "2027-12-14")`,
+  },
 ];
 
 type Sample = (typeof samples)[number];
@@ -46,8 +51,8 @@ export function Gallery() {
   const [taps, setTaps] = useState<Tap[]>([]);
   const onTap = (tap: Tap) => setTaps((all) => [redact(tap), ...all]);
   return (
-    <main className="gallery">
-      <header className="gallery-head">
+    <main className="screen">
+      <header className="screen-head">
         <h1>
           Cards for the call, <em>drawn from OpenUI Lang.</em>
         </h1>
@@ -57,7 +62,7 @@ export function Gallery() {
         </p>
       </header>
       <div className="signal" aria-hidden />
-      <div className="gallery-body">
+      <div className="screen-body">
         <ol className="line">
           {samples.map((sample) => (
             <Item key={sample.id} sample={sample} onTap={onTap} />

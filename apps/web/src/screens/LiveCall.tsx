@@ -1,0 +1,201 @@
+import { ArrowLeft, Hand, Hourglass, Mic, PhoneOff, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ofType, type EventOf } from "../call/client";
+import { Card } from "../cards/Card";
+import type { ClientEvent, ServerEvent, Tap } from "../cards/contract";
+import { Facts } from "../cards/FactList";
+
+/** SPEC §5: if the user has not tapped within 3 s, Line says a hold phrase. */
+export const HOLD_PHRASE_MS = 3000;
+
+/** The fact with id "agent" names the agent ("Maria, loyalty team"); the status bar shows it, not the list. */
+const isAgent = (e: ServerEvent): e is EventOf<"fact"> => e.type === "fact" && e.id === "agent";
+
+/** Confirmed facts, oldest first; a fact sent again with the same id replaces the earlier text. */
+export const factsOf = (events: ServerEvent[]) => [
+  ...new Map(events.filter(ofType("fact")).filter((f) => f.id !== "agent").map((f) => [f.id, f.text])).values(),
+];
+
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+// What the user tapped, in words. Only these words are kept: a secret sent through InfoRequest never is.
+const said = (t: Tap) =>
+  t.action === "send" ? "sent the value" : [t.action.replaceAll("_", " "), t.value].filter((v) => v !== undefined).join(" ");
+
+// Brings a new card into view; module-level so React attaches it once per card.
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+
+const states = { dialing: "Dialing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
+const headlines = { dialing: "dialing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
+
+type Props = {
+  events: ServerEvent[];
+  send: (event: ClientEvent) => void;
+  business: string;
+  target?: number;
+  onExit: () => void;
+};
+
+/** The call as a line: what was said, and the cards hanging off it. The newest card is the one to tap. */
+export function LiveCall({ events, send, business, target, onExit }: Props) {
+  const [tapped, setTapped] = useState<Record<string, string>>({}); // card id → what the user tapped
+  const [joined, setJoined] = useState(false);
+  const [hinted, setHinted] = useState<string>();
+  const [heldMs, setHeldMs] = useState(0);
+
+  const status = events.findLast(ofType("state"))?.state ?? "dialing";
+  const agent = events.findLast(isAgent)?.text;
+  const facts = factsOf(events);
+  const last = events.findLast(ofType("card"));
+  const current = status !== "ended" && last && !tapped[last.id] ? last : undefined;
+  const caption = events.findLast(ofType("utterance"));
+  const start = events[0]?.at ?? 0;
+
+  // No tap on the current card for 3 s: show that Line is holding with a phrase.
+  const currentId = current?.id;
+  useEffect(() => {
+    if (!currentId) return;
+    const timer = setTimeout(() => setHinted(currentId), HOLD_PHRASE_MS);
+    return () => clearTimeout(timer);
+  }, [currentId]);
+
+  // Hold timer on the wall clock, from the moment the hold began.
+  useEffect(() => {
+    if (status !== "hold") return;
+    const since = Date.now();
+    setHeldMs(0);
+    const timer = setInterval(() => setHeldMs(Date.now() - since), 1000);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  const onTap = (tap: Tap) => {
+    if (tap.cardId !== currentId) return;
+    setTapped((all) => ({ ...all, [tap.cardId]: said(tap) }));
+    send(tap);
+  };
+
+  // Menu path: the keys pressed and each hold, with its length.
+  const path = events.flatMap((e, i) => {
+    if (e.type === "menu") return [e.step];
+    if (e.type !== "state" || e.state !== "hold") return [];
+    const end = events.slice(i + 1).find(ofType("state"));
+    return [`Hold ${mmss(end ? end.at - e.at : heldMs)}`];
+  });
+
+  // The line: final utterances and cards, each with who was on the other end at that moment.
+  let who = business;
+  const line = events.flatMap((e, i) => {
+    if (isAgent(e)) who = e.text.split(",")[0]!;
+    return (e.type === "utterance" && e.final) || e.type === "card" ? [{ e, i, who }] : [];
+  });
+
+  return (
+    <main className="screen call">
+      <header className="screen-head">
+        <p className="eyebrow">Live call{target !== undefined && ` · target $${target}/mo`}</p>
+        <h1>
+          {business}, <em>{status === "human" ? `with ${who}.` : headlines[status]}</em>
+        </h1>
+      </header>
+
+      <section className="call-bar" aria-label="Call status">
+        <span className="call-state" data-state={status}>
+          {states[status]}
+        </span>
+        <ol className="call-path" aria-label="Menu path">
+          {path.map((step, i) => (
+            <li key={i}>
+              {step.startsWith("Hold") && <Hourglass aria-hidden size={13} />}
+              {step}
+            </li>
+          ))}
+        </ol>
+        {agent && (
+          <span className="call-agent">
+            <UserRound aria-hidden size={14} /> {agent}
+          </span>
+        )}
+        <div className="call-actions">
+          {status === "ended" ? (
+            <button className="btn" onClick={onExit}>
+              <ArrowLeft aria-hidden size={15} /> Back to mission
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn"
+                disabled={joined}
+                onClick={() => {
+                  setJoined(true);
+                  send({ type: "join" });
+                }}
+              >
+                <Mic aria-hidden size={15} /> {joined ? "Joined" : "Join the call"}
+              </button>
+              <button className="btn primary" onClick={() => send({ type: "hangup" })}>
+                <PhoneOff aria-hidden size={15} /> Hang up
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      <div className="screen-body">
+        <ol className="line call-line" aria-label="Call">
+          {line.map(({ e, i, who }) => (
+            <li
+              key={i}
+              className={e.type === "card" ? "call-card" : "said"}
+              data-speaker={e.type === "utterance" ? e.speaker : undefined}
+              ref={e === current ? reveal : undefined}
+            >
+              <div className="item-meta">
+                <time>{mmss(e.at - start)}</time>
+                <span>{e.type === "utterance" && e.speaker === "line" ? "Line" : who}</span>
+              </div>
+              {e.type === "utterance" ? (
+                <p>{e.text}</p>
+              ) : (
+                <>
+                  <fieldset disabled={e !== current}>
+                    <Card cardId={e.id} openui={e.openui} onTap={onTap} />
+                  </fieldset>
+                  {tapped[e.id] && (
+                    <p className="call-note">
+                      <Hand aria-hidden size={14} /> You tapped: {tapped[e.id]}
+                    </p>
+                  )}
+                  {e === current && hinted === e.id && (
+                    <p className="call-note hold-hint" role="status">
+                      <Hourglass aria-hidden size={14} /> Take your time: Line said a hold phrase to keep the agent
+                      waiting.
+                    </p>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+          {caption && !caption.final && (
+            <li className="said live">
+              <div className="item-meta">
+                <time>{mmss(caption.at - start)}</time>
+                <span>{caption.speaker === "line" ? "Line" : who}</span>
+              </div>
+              <p>{caption.text}…</p>
+            </li>
+          )}
+        </ol>
+        <aside className="call-side">
+          {facts.length > 0 ? (
+            <Facts title="Confirmed" facts={facts} />
+          ) : (
+            <p className="card-note">Facts show up here as the agent confirms them.</p>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}

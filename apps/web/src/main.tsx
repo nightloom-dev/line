@@ -3,10 +3,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Gallery } from "./cards/Gallery";
 import "./main.css";
+import { App } from "./screens/App";
 
-// Until the screens land (U2), the app is the card gallery.
+// /gallery is the dev page with every card; anything else is the app.
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Gallery />
-  </StrictMode>,
+  <StrictMode>{location.pathname === "/gallery" ? <Gallery /> : <App />}</StrictMode>,
 );
