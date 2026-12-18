@@ -41,7 +41,7 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | the account and the number calls come from |
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
 | `CALL_PORT` | default 5303 |
-| `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers; a trial account dials only verified numbers). Logged as active, the number never is. |
+| `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |
 
 ## Brain

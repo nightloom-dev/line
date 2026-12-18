@@ -41,10 +41,13 @@ Details: [docs/SPEC.md](docs/SPEC.md). Map of the code: [docs/ARCHITECTURE.md](d
 
 Working today:
 
-- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card within a couple of seconds, a tap becomes Line's next sentence, hanging up gives a summary.
-- **Practice:** the same loop against an AI operator with a hidden lowest price, no phone needed.
+- **Practice:** a whole steered call against an AI operator with a hidden lowest price, no phone needed: what the operator says becomes cards, a tap becomes Line's next sentence, and it will not say what crosses a red line.
 - **Screens:** mission, live call, summary and follow-up, scout table, text thread, bills.
 - **Tools service:** business lookup, leverage research, scout calls, SMS, email and letters through Monid.
+
+Built, not yet proven on a real phone line:
+
+- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card, a tap becomes Line's next sentence, hanging up gives a summary. The whole path runs in the tests against a stand-in for Twilio, and practice drives the same session code with the real model; the first real call waits for an upgraded Twilio account.
 
 Not built yet: joining the call with your own voice. See the roadmap in [docs/modules/call.md](docs/modules/call.md).
 
@@ -61,7 +64,7 @@ Open `http://localhost:5281`. Without any keys the web plays a recorded sample c
 
 ### Run a live call
 
-1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. On a trial account set `CALL_TO` to your verified number; `CALL_RECORD=1` records the call and logs its SID.
+1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. `CALL_TO` makes every call dial that number instead of the mission's (the sample missions use fictional numbers); `CALL_RECORD=1` records the call and logs its SID. A Twilio trial account cannot run a live call: it refuses the call's optional parameters, sends its requests without a signature and plays a test message instead of running the TwiML. Use an upgraded account, and accept the Predictive and Generative AI/ML Features Addendum in its Voice settings, which ConversationRelay needs.
 2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 
