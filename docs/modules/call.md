@@ -16,6 +16,7 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
 | `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
+| `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only lines this service sent to the page are voiced, so no page can make it say other text. Same loopback rule. |
 
 ## A live call
 
@@ -44,7 +45,9 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 2. Answer on the page: it opens `WS /relay/:id` itself and speaks the relay messages ConversationRelay would. It sends `setup`, says the greeting, then sends what the microphone hears: `prompt` with `last:false` while a turn is being said, `last:true` after a pause. Every `text` it gets, it says aloud; `end` hangs up once the sentence is finished.
 3. From there the session is the one a phone call runs: steps 2 to 8 above, hold phrases included.
 
-Speech recognition and the voice are the browser's (the Web Speech API; Chrome has both), so nothing is recorded or sent by this service. The page ignores the microphone while Line speaks, or Line would hear itself: there is no barge-in on this line, and headphones are still the safe choice. Without a microphone or speech recognition the page's text box sends the same `prompt`.
+Speech recognition is the browser's (the Web Speech API; Chrome has it): this service records nothing, but Chrome sends the microphone's sound to Google's speech service to get the text. The voice is the browser's too, unless `ELEVENLABS_API_KEY` is set: then the page plays each line from `/phone/voice`, which sends the line's text to ElevenLabs (`src/voice.ts`), and falls back to the browser's voice when that fails. Either way Line's lines leave this machine as text, and the phone page shows them as said, a spoken one-time code included: this line is for trying a call, not for a real one.
+
+The page plays Line's lines one after another and closes the microphone while Line speaks (it stops speech recognition and starts it again after the last line), or Line would hear itself as the other side. So there is no barge-in on this line: speak when the page says the microphone is on. Phrases heard in full before Line started are sent as a turn; a phrase Line cut short is dropped. Headphones are still the safe choice. Without a microphone or speech recognition the page's text box sends the same `prompt`.
 
 The relay on this line is accepted only from this machine. Hanging up before the answer sends `over` to the page.
 
@@ -55,6 +58,7 @@ The relay on this line is accepted only from this machine. Hanging up before the
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | the account and the number calls come from |
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
 | `LINE_PHONE` | `browser`: the browser line above; the Twilio settings are not read |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | optional, browser line only: Line's voice from ElevenLabs; the voice defaults to "Sarah" |
 | `CALL_PORT` | default 5303 |
 | `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |

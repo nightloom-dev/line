@@ -72,7 +72,7 @@ You play the business; Line calls you in a browser tab.
 3. In Chrome open `http://localhost:5303/phone` (the other end of the call) and `http://localhost:5281/?live` (Line) side by side. Put on headphones, so the microphone does not pick up Line's voice.
 4. Tap Call in Line, then Answer on the phone page and allow the microphone. Line says who is calling; answer as the business would ("I can offer seventy dollars a month with a two-year contract") and steer with the cards.
 
-The phone page uses the browser's own speech recognition and voice, which Chrome has; in a browser without them, or without a microphone, type what you say into its text box.
+The phone page hears with the browser's own speech recognition, which Chrome has; in a browser without it, or without a microphone, type what you say into its text box. Line speaks with the browser's voice, or with an ElevenLabs voice when `ELEVENLABS_API_KEY` is set.
 
 ### Run a call over a phone line
 

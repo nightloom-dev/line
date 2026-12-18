@@ -67,6 +67,9 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   const cards = new Map<string, Card>();
   const masked = new WeakSet<Turn>(); // turns that hide a secret: an interrupt must not write it back
   const spent = new Set<string>(); // cards whose tap became a line: a second tap (a double send) is ignored
+  // Browser line: what the phone page was told to say, in order, so it can ask for line n as audio. Unlike the
+  // transcript this holds a spoken secret unmasked: it lives only as long as the call.
+  const spoken: string[] = [];
   // Turns from the other side are heard one at a time, so their events keep the order they were said in.
   let turns = Promise.resolve();
 
@@ -77,7 +80,9 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (web.readyState === web.OPEN) web.send(JSON.stringify(parsed.data));
   };
   const toRelay = (message: RelayOut) => {
-    if (relay && relay.readyState === relay.OPEN) relay.send(JSON.stringify(message));
+    if (!relay || relay.readyState !== relay.OPEN) return;
+    if (browserLine && message.type === "text") spoken.push(message.token);
+    relay.send(JSON.stringify(message));
   };
   const setState = (next: State) => {
     if (next !== state) emit({ type: "state", state: (state = next) });
@@ -187,7 +192,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     setState("dialing"); // until the brain hears a menu, hold music or a person
     if (browserLine) {
       answered = true; // no TwiML on this line: the phone page opens the relay when someone answers
-      return browserLine.ring(id, brain.openingLine(mission));
+      spoken.push(brain.openingLine(mission)); // line 0: the page says the greeting itself
+      return browserLine.ring(id, spoken[0]!);
     }
     const twilio = twilioEnv(env);
     if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
@@ -242,6 +248,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   web.on("close", () => void end());
 
   return {
+    /** Browser line: line `n` the phone page was told to say (0 is the greeting). */
+    spokenLine: (n: number) => (ended ? undefined : spoken[n]),
     /** A live call that was answered (its TwiML fetched) and has no relay socket yet. */
     awaitsRelay: () => Boolean(mission && !persona && answered && !relay && !ended),
     twiml(twilio: TwilioEnv) {

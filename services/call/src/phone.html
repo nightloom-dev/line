@@ -39,11 +39,14 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let call; // { id, greeting } while it rings
-  let ws, recognition, partialRow;
+  let ringing; // { id, greeting, voice } while it rings
+  let call; // { id, voice } while in a call; a new object per call, so late callbacks of an old one do nothing
+  let ws, recognition, partialRow, playing;
   let heard = ""; // finished phrases of the turn being said
   let quiet; // timer: the turn ends after a pause
-  let lastSpoke = 0;
+  let lines = 0; // lines Line was told to say in this call
+  let pending = 0; // of them, queued or being said
+  let queue = Promise.resolve();
   let ending = false;
 
   const status = (text, ring = false) => {
@@ -51,8 +54,10 @@
     $("status").className = ring ? "ring" : "";
     document.title = ring ? "Incoming call" : "Line: the other end of the call";
   };
+  const mic = (text) => (($("mic").hidden = !text), ($("mic").textContent = text));
   const row = (who, text, partial = false) => {
-    const li = partial && partialRow ? partialRow : $("log").appendChild(document.createElement("li"));
+    // What this side says fills one row: grey while it is being said, then final.
+    const li = who === "You" && partialRow ? partialRow : $("log").appendChild(document.createElement("li"));
     li.className = partial ? "partial" : "";
     li.innerHTML = "<b></b><span></span>";
     li.firstChild.textContent = who;
@@ -61,11 +66,9 @@
     li.scrollIntoView({ block: "nearest" });
   };
   const send = (message) => ws && ws.readyState === 1 && ws.send(JSON.stringify(message));
+  const showRing = () => (($("answer").hidden = false), status("Incoming call", true));
 
-  // Line's voice. While it plays the microphone is ignored, or Line would hear itself as the other side.
-  // The browser's own "speaking" flag can stick when a voice fails, so the page keeps its own, with a limit.
-  let talkingUntil = 0;
-  const speaking = () => Date.now() < talkingUntil || Date.now() - lastSpoke < 400;
+  // Line's voice: audio from this service when it has a voice, the browser's own otherwise.
   // Chrome loads its voices after the page: ask early, or the first sentence gets the system's robot voice.
   let voice = null;
   const pickVoice = () => {
@@ -74,31 +77,66 @@
   };
   pickVoice();
   speechSynthesis.onvoiceschanged = pickVoice;
+  const browserVoice = (text) =>
+    new Promise((done) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      u.voice = voice;
+      u.onend = u.onerror = done;
+      // The browser's "speaking" state can stick when a voice fails: about 14 characters a second, then go on.
+      setTimeout(done, 1500 + text.length * 75);
+      speechSynthesis.speak(u);
+    });
+  const serviceVoice = (id, n) =>
+    new Promise((done, failed) => {
+      playing = new Audio(`/phone/voice/${id}/${n}`);
+      playing.onended = done;
+      playing.onerror = failed;
+      playing.play().catch(failed);
+    });
+  // Half duplex: the microphone is closed while Line speaks, or Line would hear itself as the other side.
+  // A recognition session that heard Line's voice would also glue its last words onto the answer.
+  const listenAgain = () => {
+    try {
+      if (recognition && !pending) recognition.start();
+    } catch {} // already listening
+  };
   const say = (text) => {
+    if (!pending) {
+      clearTimeout(quiet);
+      turnOver(); // phrases heard in full before Line spoke are a turn
+      if (partialRow) partialRow.remove(); // a phrase cut short by Line is not
+      partialRow = undefined;
+      if (recognition) {
+        recognition.abort();
+        mic("Line is speaking: the microphone is closed.");
+      }
+    }
     row("Line", text);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.voice = voice;
-    // About 14 characters a second, plus a margin: after that the microphone opens whatever the voice says.
-    talkingUntil = Math.max(talkingUntil, Date.now()) + 1500 + text.length * 75;
-    u.onend = u.onerror = () => {
-      lastSpoke = Date.now();
-      if (!speechSynthesis.pending) talkingUntil = 0;
-      if (ending && !speechSynthesis.pending) hangUp();
-    };
-    speechSynthesis.speak(u);
+    const mine = call;
+    const n = lines++;
+    pending++;
+    queue = queue
+      .then(() => (mine === call ? (mine.voice ? serviceVoice(mine.id, n).catch(() => mine === call && !ending && browserVoice(text)) : browserVoice(text)) : undefined))
+      .then(() => {
+        if (mine !== call) return;
+        pending--;
+        if (ending && !pending) hangUp();
+        else if (!pending) setTimeout(() => mine === call && listenAgain(), 200); // let the room go quiet
+      });
   };
 
   // What this side says: partial text as it comes, the whole turn after a pause.
   const turnOver = () => {
-    const text = heard.trim();
+    // The browser's recognition gives bare words: a capital and a full stop make it read as a sentence.
+    const bare = heard.trim();
+    const text = bare && bare[0].toUpperCase() + bare.slice(1) + (/[.?!]$/.test(bare) ? "" : ".");
     heard = "";
     if (!text) return;
     row("You", text);
     send({ type: "prompt", voicePrompt: text, last: true });
   };
-  const mic = (text) => (($("mic").hidden = !text), ($("mic").textContent = text));
-  const listen = async () => {
+  const listen = async (mine) => {
     if (!Recognition) return mic("This browser has no speech recognition (Chrome has): type what you say below.");
     try {
       // Asked for outright, so the permission prompt shows and a refusal has a name.
@@ -106,13 +144,13 @@
     } catch (error) {
       return mic(`The microphone is not available (${error.name}): allow it for this page, or type what you say below.`);
     }
-    if (!ws) return;
-    recognition = new Recognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = "en-US";
-    recognition.onresult = (event) => {
-      if (speaking()) return;
+    if (mine !== call) return;
+    const r = (recognition = new Recognition());
+    r.continuous = true;
+    r.interimResults = true;
+    r.lang = "en-US";
+    r.onresult = (event) => {
+      if (mine !== call || pending) return;
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -126,60 +164,70 @@
       clearTimeout(quiet);
       quiet = setTimeout(turnOver, interim ? 2000 : 900);
     };
-    recognition.onerror = (event) => {
-      if (event.error === "no-speech" || event.error === "aborted") return;
+    r.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted" || recognition !== r) return;
       // Blocked, or the browser's speech service is out of reach: stop trying, the text box still works.
       recognition = undefined;
       mic(`Speech recognition stopped (${event.error}): type what you say below.`);
     };
-    recognition.onstart = () => mic("Microphone on: speak when Line has finished.");
+    r.onstart = () => recognition === r && mic("Microphone on: speak.");
     // Chrome stops listening after a silence: start again while the call lasts.
-    recognition.onend = () => ws && recognition && setTimeout(() => ws && recognition && recognition.start(), 150);
-    recognition.start();
+    r.onend = () => setTimeout(() => mine === call && recognition === r && listenAgain(), 150);
+    listenAgain(); // not while Line says the greeting: the end of that line starts it
   };
 
   const hangUp = () => {
     const open = ws;
-    ws = undefined;
+    const r = recognition;
+    ws = call = recognition = undefined;
     ending = false;
+    pending = 0;
+    queue = Promise.resolve();
     clearTimeout(quiet);
-    if (recognition) recognition.stop();
+    heard = "";
+    if (r) r.abort(); // not stop(): that would still deliver the phrase being said
+    if (playing) playing.pause();
     speechSynthesis.cancel();
-    talkingUntil = 0;
     if (open && open.readyState <= 1) open.close();
     $("hang").hidden = $("typed").hidden = true;
     mic("");
-    status("Call ended. Waiting for the next call");
+    partialRow = undefined;
+    if (ringing) showRing(); // a call that started ringing during this one
+    else status("Call ended. Waiting for the next call");
   };
 
   $("answer").onclick = () => {
-    const { id, greeting } = call;
-    call = undefined;
+    const mine = (call = { id: ringing.id, voice: ringing.voice });
+    const greeting = ringing.greeting;
+    ringing = undefined;
+    lines = 0;
     $("answer").hidden = true;
     $("hang").hidden = $("typed").hidden = false;
     $("log").textContent = "";
     status("In the call");
-    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/relay/${id}`);
-    ws.onopen = () => {
+    const socket = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/relay/${mine.id}`));
+    socket.onopen = () => {
       send({ type: "setup", callSid: "browser-line" });
       say(greeting); // on a phone line Twilio speaks the welcome greeting itself
-      listen();
+      listen(mine);
     };
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (mine !== call) return;
       const message = JSON.parse(event.data);
       if (message.type === "text") say(message.token);
       else if (message.type === "end") {
-        // Line hung up: let it finish its sentence first, but not for ever (some browsers have no voice).
+        // Line hung up: let it finish its sentence first, but not for ever.
         ending = true;
-        if (!speechSynthesis.speaking && !speechSynthesis.pending) hangUp();
-        else setTimeout(() => ending && hangUp(), 15000);
+        if (!pending) hangUp();
+        else setTimeout(() => mine === call && hangUp(), 15000);
       }
     };
-    ws.onclose = () => ws && hangUp();
+    socket.onclose = () => mine === call && hangUp();
   };
   $("hang").onclick = hangUp;
   $("typed").onsubmit = (event) => {
     event.preventDefault();
+    clearTimeout(quiet);
     heard = $("words").value;
     $("words").value = "";
     turnOver();
@@ -187,14 +235,13 @@
 
   new EventSource("/phone/calls").onmessage = (event) => {
     const message = JSON.parse(event.data);
-    if (message.type === "ring" && !ws) {
-      call = message;
-      $("answer").hidden = false;
-      status("Incoming call", true);
-    } else if (message.type === "over" && call && call.id === message.id) {
-      call = undefined;
+    if (message.type === "ring") {
+      ringing = message;
+      if (!call) showRing();
+    } else if (message.type === "over" && ringing && ringing.id === message.id) {
+      ringing = undefined;
       $("answer").hidden = true;
-      status("The caller hung up. Waiting for a call");
+      if (!call) status("The caller hung up. Waiting for a call");
     }
   };
 </script>

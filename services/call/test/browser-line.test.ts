@@ -2,7 +2,7 @@
 // answers opens /relay/:id itself. Stub brain, nothing beyond 127.0.0.1.
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { ServerEvent } from "@line/contract";
 import { afterEach, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -64,7 +64,7 @@ it("rings the phone page, then runs the call over the relay the page opens", asy
   const event = await phone();
   const web = await socket<ServerEvent>(`/ws/call/${id}`);
   web.send({ type: "start", mission });
-  expect(await event()).toEqual({ type: "ring", id, greeting: brain.openingLine(mission) });
+  expect(await event()).toEqual({ type: "ring", id, greeting: brain.openingLine(mission), voice: false });
 
   const relay = await socket<{ type: string; token?: string }>(`/relay/${id}`);
   relay.send({ type: "setup", callSid: "browser-line" });
@@ -97,4 +97,54 @@ it("has no phone page unless LINE_PHONE=browser, and none for another site", asy
   await serve({ LINE_PHONE: "browser" });
   expect((await fetch(`http://${base}/phone`, { headers: { Origin: "https://elsewhere.example" } })).status).toBe(404);
   expect((await fetch(`http://${base}/phone/calls`, { headers: { "CF-Connecting-IP": "203.0.113.7" } })).status).toBe(404);
+  // A frame or a no-cors request from another site carries no Origin, but the browser marks it.
+  expect((await fetch(`http://${base}/phone`, { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(404);
+  expect((await fetch(`http://${base}/phone`, { headers: { "Sec-Fetch-Site": "same-origin" } })).status).toBe(200);
+});
+
+it("lets only this machine answer: the relay of a ringing call is refused to another site, and one answer stops the ring", async () => {
+  await serve({ LINE_PHONE: "browser" });
+  const event = await phone();
+  const web = await socket<ServerEvent>(`/ws/call/${id}`);
+  web.send({ type: "start", mission });
+  expect(await event()).toMatchObject({ type: "ring", id });
+
+  for (const headers of [{ Origin: "https://elsewhere.example" }, { "CF-Connecting-IP": "203.0.113.7" }, { Host: "elsewhere.example" }]) {
+    const refused = new WebSocket(`ws://${base}/relay/${id}`, { headers });
+    const [, res] = (await once(refused, "unexpected-response")) as [unknown, { statusCode: number }];
+    expect(res.statusCode).toBe(404);
+  }
+  await socket<{ type: string }>(`/relay/${id}`);
+  expect(await event()).toEqual({ type: "over", id }); // a second phone page would stop showing the call
+});
+
+it("voices the lines it sent to the phone page, by call id, and no other text", async () => {
+  const asked: { url?: string; key?: string | string[]; text: string }[] = [];
+  const elevenLabs = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    asked.push({ url: req.url, key: req.headers["xi-api-key"], text: JSON.parse(raw).text });
+    res.writeHead(200, { "Content-Type": "audio/mpeg" }).end("mp3 bytes");
+  });
+  elevenLabs.listen(0, "127.0.0.1");
+  await once(elevenLabs, "listening");
+  await serve({ LINE_PHONE: "browser", ELEVENLABS_API_KEY: "el-key", ELEVENLABS_API_URL: `http://127.0.0.1:${(elevenLabs.address() as AddressInfo).port}` });
+
+  const event = await phone();
+  const web = await socket<ServerEvent>(`/ws/call/${id}`);
+  web.send({ type: "start", mission });
+  expect(await event()).toMatchObject({ type: "ring", id, voice: true });
+  const relay = await socket<{ type: string }>(`/relay/${id}`);
+  relay.send({ type: "setup", callSid: "browser-line" });
+
+  const greeting = await fetch(`http://${base}/phone/voice/${id}/0`);
+  expect([greeting.status, greeting.headers.get("content-type"), await greeting.text()]).toEqual([200, "audio/mpeg", "mp3 bytes"]);
+  expect(asked).toEqual([{ url: expect.stringMatching(/^\/v1\/text-to-speech\/\w+\/stream\?/), key: "el-key", text: brain.openingLine(mission) }]);
+
+  // Not a line of this call, not this call, not this machine: nothing is voiced.
+  expect((await fetch(`http://${base}/phone/voice/${id}/1`)).status).toBe(404);
+  expect((await fetch(`http://${base}/phone/voice/00000000-0000-4000-8000-200000000009/0`)).status).toBe(404);
+  expect((await fetch(`http://${base}/phone/voice/${id}/0`, { headers: { Origin: "https://elsewhere.example" } })).status).toBe(404);
+  expect(asked).toHaveLength(1);
+  elevenLabs.close();
 });

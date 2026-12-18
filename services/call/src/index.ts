@@ -5,10 +5,12 @@
 // Start with `npm start` in this folder; the npm script loads the repo root .env.
 import * as realBrain from "@line/brain";
 import { readFileSync } from "node:fs";
+import { Readable } from "node:stream";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
 import { createSession, type Brain, type BrowserLine, type Session } from "./session.ts";
 import { hangupTwiml, twilioEnv, validSignature } from "./twilio.ts";
+import { speech } from "./voice.ts";
 
 const maxBodyBytes = 64_000;
 const closed = (res: ServerResponse, status: number) => res.writeHead(status).end();
@@ -29,12 +31,14 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
   const phones = new Set<ServerResponse>();
   const ringing = new Map<string, string>(); // call id -> greeting, for a page opened while it rings
   const toPhones = (event: object) => phones.forEach((res) => res.write(`data: ${JSON.stringify(event)}\n\n`));
+  // `voice`: this service can say Line's lines (/phone/voice); without it the page uses the browser's voice.
+  const ringEvent = (id: string, greeting: string) => ({ type: "ring", id, greeting, voice: Boolean(env.ELEVENLABS_API_KEY) });
   const browserLine: BrowserLine | undefined =
     env.LINE_PHONE === "browser"
       ? {
           ring(id, greeting) {
             ringing.set(id, greeting);
-            toPhones({ type: "ring", id, greeting });
+            toPhones(ringEvent(id, greeting));
             console.log("call: ringing the browser line, answer at /phone on this service");
           },
           over(id) {
@@ -48,9 +52,24 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
       if (path(req) === "/phone") return void res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(phonePage());
       if (path(req) === "/phone/calls") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" }).flushHeaders();
-        ringing.forEach((greeting, id) => res.write(`data: ${JSON.stringify({ type: "ring", id, greeting })}\n\n`));
+        ringing.forEach((greeting, id) => res.write(`data: ${JSON.stringify(ringEvent(id, greeting))}\n\n`));
         phones.add(res);
         return void req.on("close", () => phones.delete(res));
+      }
+      // Line n of a call, as audio. Only lines this service sent to the page are voiced, by call id:
+      // no page can make it say (and pay for) other text.
+      const [, id = "", n = ""] = new RegExp(`^/phone/voice/(${uuid})/(\\d{1,4})$`, "i").exec(path(req)) ?? [];
+      const text = env.ELEVENLABS_API_KEY ? sessions.get(id)?.spokenLine(Number(n)) : undefined;
+      if (text) {
+        return void speech(env, text)
+          .then((audio) => {
+            res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+            Readable.fromWeb(audio as import("node:stream/web").ReadableStream).on("error", () => res.destroy()).pipe(res);
+          })
+          .catch((error) => {
+            console.error("call: no voice for a line:", error instanceof Error ? error.message : error);
+            closed(res, 502);
+          });
       }
     }
     const [, route, id = ""] = new RegExp(`^/(twiml|status)/(${uuid})$`, "i").exec(path(req)) ?? [];
@@ -92,7 +111,7 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (kind === "relay") {
-        ringing.delete(id); // answered
+        if (ringing.delete(id)) toPhones({ type: "over", id }); // answered: any other phone page stops ringing
         return session!.attachRelay(ws);
       }
       sessions.set(id, createSession(id, ws, { brain, env, holdMs, browserLine, onEnd: () => sessions.delete(id) }));
@@ -109,12 +128,14 @@ const path = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://call")?
 /**
  * Calls are started, and the browser line answered, only from this machine (the web comes through the Vite
  * proxy): never through the public tunnel, where anyone with PUBLIC_URL could dial any number on our
- * account, and never from another site's page.
+ * account, and never from another site's page: a browser names one with Origin, or, on the requests it sends
+ * without Origin (a frame, an <audio>, a no-cors fetch), with Sec-Fetch-Site.
  */
 const local = (req: IncomingMessage) =>
   loopHost.test(req.headers.host ?? "") &&
   !("cf-connecting-ip" in req.headers) &&
-  (!req.headers.origin || loopOrigin.test(req.headers.origin));
+  (!req.headers.origin || loopOrigin.test(req.headers.origin)) &&
+  req.headers["sec-fetch-site"] !== "cross-site";
 const phonePage = () => readFileSync(new URL("./phone.html", import.meta.url));
 const header = (req: IncomingMessage, name: string) => [req.headers[name]].flat()[0];
 
