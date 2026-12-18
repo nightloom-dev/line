@@ -16,7 +16,7 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
 | `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
-| `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only lines this service sent to the page are voiced, so no page can make it say other text. Same loopback rule. |
+| `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only a call's own lines are voiced, each twice at most and none over 600 characters; the rest get 404 and the page says them with the browser's voice. Same loopback rule. |
 
 ## A live call
 

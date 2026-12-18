@@ -56,8 +56,8 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
         phones.add(res);
         return void req.on("close", () => phones.delete(res));
       }
-      // Line n of a call, as audio. Only lines this service sent to the page are voiced, by call id:
-      // no page can make it say (and pay for) other text.
+      // Line n of a call, as audio. Only a call's own lines are voiced, by call id, short ones and twice at
+      // most: the route does not voice text of a page's choosing.
       const [, id = "", n = ""] = new RegExp(`^/phone/voice/(${uuid})/(\\d{1,4})$`, "i").exec(path(req)) ?? [];
       const text = env.ELEVENLABS_API_KEY ? sessions.get(id)?.spokenLine(Number(n)) : undefined;
       if (text) {

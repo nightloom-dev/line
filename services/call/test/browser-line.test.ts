@@ -146,5 +146,9 @@ it("voices the lines it sent to the phone page, by call id, and no other text", 
   expect((await fetch(`http://${base}/phone/voice/00000000-0000-4000-8000-200000000009/0`)).status).toBe(404);
   expect((await fetch(`http://${base}/phone/voice/${id}/0`, { headers: { Origin: "https://elsewhere.example" } })).status).toBe(404);
   expect(asked).toHaveLength(1);
+  // A line is voiced twice at most: each time is a paid request.
+  expect((await fetch(`http://${base}/phone/voice/${id}/0`)).status).toBe(200);
+  expect((await fetch(`http://${base}/phone/voice/${id}/0`)).status).toBe(404);
+  expect(asked).toHaveLength(2);
   elevenLabs.close();
 });

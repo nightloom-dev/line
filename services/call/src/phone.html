@@ -87,13 +87,31 @@
       setTimeout(done, 1500 + text.length * 75);
       speechSynthesis.speak(u);
     });
-  const serviceVoice = (id, n) =>
+  const serviceVoice = (id, n, text) =>
     new Promise((done, failed) => {
-      playing = new Audio(`/phone/voice/${id}/${n}`);
-      playing.onended = done;
-      playing.onerror = failed;
-      playing.play().catch(failed);
+      const audio = (playing = new Audio(`/phone/voice/${id}/${n}`));
+      // A voice that never starts, or a player paused from outside (a headset button), must not leave the
+      // call mute and deaf: no sound within 5 s fails the line, and a started line ends by the clock at the latest.
+      let limit = setTimeout(() => {
+        audio.onerror = null;
+        audio.removeAttribute("src");
+        audio.load(); // drops the request, so the line is not heard late over the browser's voice
+        failed();
+      }, 5000);
+      audio.onplaying = () => {
+        clearTimeout(limit);
+        limit = setTimeout(done, 4000 + text.length * 100);
+      };
+      audio.onended = () => (clearTimeout(limit), done());
+      audio.onerror = () => (clearTimeout(limit), failed());
+      audio.play().catch(() => (clearTimeout(limit), failed()));
     });
+  // The service's voice failed once: the rest of the call uses the browser's, with no wait before each line.
+  const fallBack = (mine, text) => {
+    if (mine !== call || ending) return;
+    mine.voice = false;
+    return browserVoice(text);
+  };
   // Half duplex: the microphone is closed while Line speaks, or Line would hear itself as the other side.
   // A recognition session that heard Line's voice would also glue its last words onto the answer.
   const listenAgain = () => {
@@ -117,7 +135,7 @@
     const n = lines++;
     pending++;
     queue = queue
-      .then(() => (mine === call ? (mine.voice ? serviceVoice(mine.id, n).catch(() => mine === call && !ending && browserVoice(text)) : browserVoice(text)) : undefined))
+      .then(() => (mine !== call ? undefined : mine.voice ? serviceVoice(mine.id, n, text).catch(() => fallBack(mine, text)) : browserVoice(text)))
       .then(() => {
         if (mine !== call) return;
         pending--;

@@ -70,6 +70,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   // Browser line: what the phone page was told to say, in order, so it can ask for line n as audio. Unlike the
   // transcript this holds a spoken secret unmasked: it lives only as long as the call.
   const spoken: string[] = [];
+  const voiced: number[] = []; // how many times each of them was given out to be voiced
   // Turns from the other side are heard one at a time, so their events keep the order they were said in.
   let turns = Promise.resolve();
 
@@ -248,8 +249,15 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   web.on("close", () => void end());
 
   return {
-    /** Browser line: line `n` the phone page was told to say (0 is the greeting). */
-    spokenLine: (n: number) => (ended ? undefined : spoken[n]),
+    /**
+     * Browser line: line `n` the phone page was told to say (0 is the greeting), to be voiced. Each time is a
+     * paid request to the voice service, so a line is given out twice at most, and a long one never.
+     */
+    spokenLine(n: number) {
+      const text = ended ? undefined : spoken[n];
+      if (!text || text.length > 600 || (voiced[n] = (voiced[n] ?? 0) + 1) > 2) return undefined;
+      return text;
+    },
     /** A live call that was answered (its TwiML fetched) and has no relay socket yet. */
     awaitsRelay: () => Boolean(mission && !persona && answered && !relay && !ended),
     twiml(twilio: TwilioEnv) {
