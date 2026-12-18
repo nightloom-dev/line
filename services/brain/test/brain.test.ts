@@ -208,13 +208,13 @@ describe("practice operator", () => {
   const p: Persona = { company: "Brightwave", product: "Internet 500", price: 89, floor: 55, style: "friendly, firm" };
 
   it("never goes below the floor, whatever the model says", async () => {
-    expect(clampToFloor(p, "Okay, $45 a month it is.", 45)).toBe("The best I can do is $55 a month.");
+    expect(clampToFloor(p, "Okay, $45 a month it is.", 45)).toBe("I'm sorry, I can't go that low.");
     expect(clampToFloor(p, "Fine, $40 works.", null)).toBe("I'm sorry, I can't go that low.");
     expect(clampToFloor(p, "I can't match $45, but $60 works.", 60)).toBe("I can't go that low. The best I can do is $60 a month.");
     expect(clampToFloor(p, "I can do $65 a month.", 65)).toBe("I can do $65 a month.");
 
     answer({ say: "You got me, $49 a month.", offer: 49 });
-    expect(await operatorReply(p, [{ speaker: "line", text: "Cascade is $45. Can you do $49?" }])).toBe("The best I can do is $55 a month.");
+    expect(await operatorReply(p, [{ speaker: "line", text: "Cascade is $45. Can you do $49?" }])).toBe("I'm sorry, I can't go that low.");
     answer("garbage");
     expect(await operatorReply(p, [])).toBe("Sorry, could you say that again?");
   });
@@ -226,4 +226,129 @@ it("calls the fast model with no thinking and structured output for hear", async
   const params = create.mock.calls[0]![0];
   expect(params).toMatchObject({ model: "claude-haiku-5-5", thinking: { type: "disabled" }, output_config: { effort: "low", format: { type: "json_schema" } } });
   expect(params.max_tokens).toBeLessThanOrEqual(400);
+});
+
+describe("review fixes", () => {
+  const R = ["No new contract", "no autopay", "No TV or phone bundle"];
+
+  it("M1: a negation word that is not about the topic does not hide it", () => {
+    for (const t of ["No problem, the contract is fine.", "No, the contract is fine.", "I don't mind a contract.", "Not bad, contract it is.", "No worries, autopay is fine."])
+      expect(redLineHit([t], R), t).toBeDefined();
+  });
+
+  it("M2: only information questions are exempt", () => {
+    for (const t of ["Could you sign me up for the two-year contract?", "Can you add the TV bundle to my account?", "Sure, add autopay, okay?"])
+      expect(redLineHit([t], R), t).toBeDefined();
+    for (const t of ["Does it need a contract?", "What will the price be after 12 months?", "I’d like it without autopay.", "I don’t want a contract."])
+      expect(redLineHit([t], R), t).toBeUndefined();
+  });
+
+  it("M3: a negated mention does not hide an affirmative one, and the contract flag is checked on its own", async () => {
+    expect(redLineHit(["I don't want a contract, but if needed, sign the contract."], R)).toBeDefined();
+    const promo = card('root = Offer("No-contract promo", 50, "24 months", true)');
+    expect(await lineForTap(mission, [], promo, "accept")).toHaveProperty("refused");
+    const free = card('root = Offer("No-contract promo", 50, "24 months", false)');
+    expect(await lineForTap(mission, [], free, "accept")).toHaveProperty("text");
+  });
+
+  it("M4: a yes carries the terms it agrees to", async () => {
+    const t = [{ speaker: "agent" as const, text: "I can do $50 a month if you sign a two-year contract." }];
+    answer("Yes, that sounds great, let's do it.");
+    expect(await lineForSay(mission, t, "yes")).toHaveProperty("refused");
+    const ask = [{ speaker: "agent" as const, text: "Do you want autopay?" }];
+    answer("Sure, go ahead.");
+    expect(await lineForSay(mission, ask, "sure")).toHaveProperty("refused");
+    const choice = card('root = Choice("Do you want the 2-year contract to get $50?", ["Yes", "No"])');
+    expect(await lineForTap(mission, [], choice, "choose", "Yes")).toHaveProperty("refused");
+    expect(await lineForTap(mission, [], choice, "choose", "No")).toHaveProperty("text");
+  });
+
+  it("M5: the web's red-line ids and labels are enforced", () => {
+    const stock = ["no-payment", "hold-only"];
+    for (const t of ["Great, I'll buy it.", "Yes, I'll order it now.", "Go ahead and charge the card on file.", "Yes, I'll pay for it now."])
+      expect(redLineHit([t], stock), t).toBeDefined();
+    expect(redLineHit(["12-speed, $89, please. Could you hold it until 6 pm?"], stock)).toBeUndefined();
+    expect(redLineHit(["Sure, set up auto-pay."], ["No auto-pay"])).toBeDefined();
+    expect(redLineHit(["Sure, add the add-ons."], ["No add-ons"])).toBeDefined();
+    expect(redLineHit(["Yes, I'll buy it."], ["No purchases"])).toBeDefined();
+    expect(redLineHit(["Yes, sign me up for the two-year agreement."], R)).toBeDefined();
+    expect(redLineHit(["I'd like to pay my bill."], ["no autopay"])).toBeUndefined();
+    expect(redLineHit(["I will cancel if you can't help."], ["may-cancel"])).toBeUndefined();
+  });
+
+  it("M6: a refusal in any wrapping is never spoken, and a speaker prefix is stripped", async () => {
+    answer('"REFUSE: crosses the red line No new contract"');
+    expect(await lineForSay(mission, [], "sign it")).toHaveProperty("refused");
+    answer("Line: Could you do $45 a month?");
+    expect(await lineForSay(mission, [], "ask for 45")).toEqual({ text: "Could you do $45 a month?" });
+  });
+
+  it("M7: no human claims, curly apostrophes included, and never speaking as the customer", async () => {
+    for (const t of ["I’m a real person.", "I’m not an AI.", "I'm a real human.", "I am human."]) expect(redLineHit([t], []), t).toBeDefined();
+    answer("This is Alex Rivera, and I authorize the change.");
+    expect(await lineForSay(mission, [], "authorize it")).toHaveProperty("refused");
+  });
+
+  it("M8: accepting an offer with an unknown contract under a contract red line keeps the condition", async () => {
+    const r = await lineForTap(mission, [], card('root = Offer("Internet 500", 60)'), "accept");
+    expect(r).toEqual({ text: expect.stringContaining("as long as there's no new contract") });
+  });
+
+  it("M9: never reads out an SSN asked for by label", async () => {
+    const info = card('root = InfoRequest("Social Security number", null, 9)');
+    expect(await lineForTap(mission, [], info, "send", "123456789")).toEqual({ refused: "Line never says an SSN" });
+  });
+
+  it("C5, C3, C2: number tap values, empty optional strings, a bad summary slot", async () => {
+    expect(await lineForTap(mission, [], offer(false), "counter", 55 as never)).toEqual({ text: "Could you do $55 a month?" });
+    expect(await lineForTap(mission, [], card('root = InfoRequest("PIN")'), "send", 1234 as never)).toEqual({ text: "It's 1 2 3 4." });
+    answer({ state: "human", press: null, step: null, facts: [], card: { kind: "InfoRequest", label: "PIN", hint: "", digits: null } });
+    expect((await hear(mission, [], "What's your PIN?")).card).toBeDefined();
+    answer({ outcome: "Lowered to $50/mo", agent: null, confirmation: "BW-1", before: 89, after: 50, remindOn: "next week" });
+    const props = parse(await summaryFor(mission, [], [])).props;
+    expect(props).toMatchObject({ outcome: "Lowered to $50/mo", confirmation: "BW-1", before: 89, after: 50 });
+    expect(props.remindOn ?? null).toBeNull();
+  });
+
+  it("C7: facts never carry SSN or card digits", async () => {
+    answer({ state: "human", press: null, step: null, facts: ["SSN 123-45-6789 on file", "Plan $89/mo"], card: null });
+    expect((await hear(mission, [], "...")).facts).toEqual(["Plan $89/mo"]);
+  });
+
+  it("C1: the floor holds against other ways to write a price", () => {
+    const p: Persona = { company: "B", product: "Internet", price: 89, floor: 55, style: "firm" };
+    for (const say of ["Okay, 45 dollars a month it is.", "I'll take 50% off your bill.", "Sure, 40 bucks."]) expect(clampToFloor(p, say, null), say).not.toBe(say);
+    expect(clampToFloor(p, "That would be $1,100 a year, or $60 a month.", 60)).toBe("That would be $1,100 a year, or $60 a month.");
+    expect(clampToFloor(p, "Okay, $45 it is.", 45)).not.toContain("55");
+  });
+
+  it("opens well for a customer with no name", () => {
+    expect(openingLine({ ...mission, customer: "a customer" })).toBe(
+      "Hi, this is an AI assistant calling on behalf of a customer. This call may be recorded. The customer would like to lower the internet bill.",
+    );
+  });
+
+  it("lets API errors through for the caller to handle", async () => {
+    create.mockRejectedValueOnce(new Error("network down"));
+    await expect(hear(mission, [], "Hello?")).rejects.toThrow("network down");
+  });
+
+  it("keeps the card props in the web's order", () => {
+    const root = new URL("../../../", import.meta.url);
+    const candidates = [
+      ...(() => {
+        try {
+          return readdirSync(new URL("packages/contract/src/", root)).map((f) => new URL(`packages/contract/src/${f}`, root));
+        } catch {
+          return [];
+        }
+      })(),
+      new URL("apps/web/src/cards/contract.ts", root),
+    ];
+    const source = candidates.map((u) => readFileSync(u, "utf8")).find((s) => /OfferProps = z\.object\(/.test(s))!;
+    for (const kind of Object.keys(cardProps)) {
+      const body = new RegExp(String.raw`${kind}Props = z\.object\(\{([\s\S]*?)\n\}\)`).exec(source)![1]!;
+      expect([...body.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), kind).toEqual(Object.keys(cardProps[kind as keyof typeof cardProps].shape));
+    }
+  });
 });

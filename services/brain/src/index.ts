@@ -5,7 +5,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { readCard, toOpenUI } from "./cards.ts";
-import { redLineHit } from "./redlines.ts";
+import { noContract, redLineHit, straight } from "./redlines.ts";
 
 export { redLineHit } from "./redlines.ts";
 
@@ -31,8 +31,15 @@ export function setClient(c: Client): void {
 }
 
 /** One short model call, no thinking: the text of the answer ("" when there is none, e.g. a refusal). */
-async function ask(system: string, user: string, maxTokens: number, format?: Anthropic.JSONOutputFormat): Promise<string> {
-  client ??= new Anthropic({ timeout: 10_000, maxRetries: 1 });
+async function ask(
+  system: string,
+  user: string,
+  maxTokens: number,
+  format?: Anthropic.JSONOutputFormat,
+  live = false,
+): Promise<string> {
+  client ??= new Anthropic();
+  // Live-call steps (hear, typed text) fail fast so the caller can stall with a hold phrase; the rest may wait.
   const res = await client.messages.create({
     model,
     max_tokens: maxTokens,
@@ -40,7 +47,7 @@ async function ask(system: string, user: string, maxTokens: number, format?: Ant
     thinking: { type: "disabled" },
     output_config: format ? { effort: "low", format } : { effort: "low" },
     messages: [{ role: "user", content: user }],
-  });
+  }, live ? { timeout: 3_000, maxRetries: 0 } : { timeout: 10_000, maxRetries: 1 });
   return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 }
 
@@ -54,7 +61,11 @@ function json(text: string): Record<string, unknown> | undefined {
 }
 
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const firstName = (m: Mission) => m.customer.trim().split(/\s+/)[0] ?? m.customer;
+// The customer's first name, or "The customer" when the mission names none ("a customer" in practice).
+const firstName = (m: Mission) => {
+  const first = m.customer.trim().split(/\s+/)[0] ?? "";
+  return /^[A-Z][a-z]/.test(first) ? first : "The customer";
+};
 const transcriptText = (t: Turn[]) =>
   t.slice(-16).map((x) => `${x.speaker === "agent" ? "Business" : "Line"}: ${x.text}`).join("\n") || "(nothing yet)";
 const missionText = (m: Mission) =>
@@ -119,7 +130,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
   Choice: the business offers options or time slots; copy them as said.
   DeadEnd: the business refuses or cannot help with the goal.
   No card for greetings, small talk, menus, hold, "let me check", or questions answered by the goal.
-Use only what the business said and the known facts. Never invent numbers.`;
+Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
 
 const plain = (s: string) => s.trim().replace(/[.\s]+$/, "").toLowerCase();
 
@@ -150,13 +161,16 @@ export async function hear(m: Mission, transcript: Turn[], utterance: string): P
     `${missionText(m)}\n\nTranscript:\n${transcriptText(transcript)}\n\nThe business just said: ${JSON.stringify(utterance)}`,
     400,
     heardFormat,
+    true,
   );
   const out = json(text);
   if (!out) {
     console.warn("brain: hear got no JSON from the model");
     return { facts: [] };
   }
-  const heard: Heard = { facts: HeardOut.shape.facts.safeParse(out.facts).data ?? [] };
+  // No SSN or card digits in facts, even when the business reads them back.
+  const facts = (HeardOut.shape.facts.safeParse(out.facts).data ?? []).filter((f) => !redLineHit([f], []));
+  const heard: Heard = { facts };
   const state = HeardOut.shape.state.safeParse(out.state).data;
   if (state) heard.state = state;
   if (typeof out.press === "string" && /^[0-9*#]{1,8}$/.test(out.press))
@@ -188,16 +202,23 @@ function checked(line: string, agreesTo: string[], m: Mission): Line {
  * A tap on a card → the line Line says. Fixed wording, no model: fast, and it says no more than the tap.
  * A secret (InfoRequest `send`) is spoken once and appears nowhere else: not in logs, not in a refusal.
  */
-export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, action: string, value?: string): Promise<Line> {
+export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, action: string, tapValue?: string | number): Promise<Line> {
+  // The contract's tap value is a string or a number (a counter price).
+  const value = tapValue == null ? undefined : String(tapValue);
   const c = readCard(card.openui);
   if (!c) return { refused: "Unknown card" };
   if (c.kind === "Offer") {
     const p = c.props;
     switch (action) {
-      case "accept":
-        return checked(`That works: ${p.title} at ${money(p.price)} a month. Please apply it, and could you give me a confirmation number?`, [
-          `${p.title}${p.contract ? ", with a contract" : ""}`,
+      case "accept": {
+        // Unknown contract under a no-contract red line: say yes only with the condition.
+        const terms = p.contract == null && noContract(m.redLines) ? "That works as long as there's no new contract" : "That works";
+        return checked(`${terms}: ${p.title} at ${money(p.price)} a month. Please apply it, and could you give me a confirmation number?`, [
+          p.title,
+          p.term ?? "",
+          ...(p.contract ? ["a contract"] : []),
         ], m);
+      }
       case "counter": {
         const n = Number(value);
         if (!Number.isFinite(n) || n <= 0 || n >= p.price) return { refused: "A counter must be below the offered price" };
@@ -213,6 +234,7 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
     if (action === "say_myself") return { text: `${firstName(m)} will tell you that directly. One moment, please.` };
     if (action === "send") {
       if (!value?.trim()) return { refused: "Nothing to send" };
+      if (/ssn|social security/i.test(c.props.label)) return { refused: "Line never says an SSN" };
       // The value goes into the check but never into the reason.
       const hit = redLineHit([value, `My ${c.props.label}`], m.redLines);
       return hit ? { refused: hit } : { text: `It's ${digitsOut(value)}.` };
@@ -220,7 +242,8 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
   }
   if (c.kind === "Choice" && action === "choose") {
     if (!value || !c.props.options.includes(value)) return { refused: "Not an option on the card" };
-    return checked(`${spoken(value)}, please.`, [], m);
+    // Choosing anything but a "no" agrees to the question too ("Do you want the 2-year contract?" → "Yes").
+    return checked(`${spoken(value)}, please.`, /^\W*no\b/i.test(value) ? [] : [asStatement(c.props.question)], m);
   }
   if (c.kind === "DeadEnd") {
     if (action === "retention") return { text: "I understand. Could you transfer me to the retention or loyalty team, please?" };
@@ -232,26 +255,40 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
 
 const saySystem = (m: Mission) => `You are Line, an AI assistant on a phone call with ${m.business} on behalf of ${m.customer}. The customer typed what Line should say next. Write it as Line's next spoken line: 1-2 short sentences, polite and firm.
 Rules:
-- Never claim to be human.
+- Never claim to be human. Never speak as the customer: Line speaks for them, not as them.
 - Agree to nothing beyond what the customer typed.
 - Never invent personal data (account numbers, PINs, addresses, dates of birth, card numbers). Use only what the customer typed or the known facts.
 - Red lines, never agree to these: ${m.redLines.join("; ") || "none"}.
 If the text would cross a red line or needs data you do not have, answer exactly "REFUSE: <short reason>". Otherwise answer with the line only.`;
 
+// A question read as what a "yes" to it agrees to.
+const asStatement = (q: string) => q.replace(/\?/g, ".");
+const affirms = /\b(?:yes|yeah|sure|ok(?:ay)?|deal|sounds good|that works|let's do it|go ahead|i'll take it)\b/i;
+
 /** Text the user typed → the line Line says, or why not. Checked in code after the model. */
 export async function lineForSay(m: Mission, transcript: Turn[], text: string): Promise<Line> {
-  const line = await ask(
+  const raw = await ask(
     saySystem(m),
     `${missionText(m)}\n\nTranscript:\n${transcriptText(transcript)}\n\nThe customer typed: ${JSON.stringify(text)}`,
     150,
+    undefined,
+    true,
   );
+  // The model may wrap its line in quotes or prefix it with a speaker.
+  const line = straight(raw).replace(/^\s*line\s*:\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
   if (!line) return { refused: "No line from the model" };
-  if (/^REFUSE:/i.test(line)) return { refused: line.replace(/^REFUSE:\s*/i, "") || "Refused" };
+  if (/^\W*REFUSE\b/i.test(line)) return { refused: line.replace(/^\W*REFUSE\W*/i, "") || "Refused" };
+  if (/\bREFUSE\b/.test(line)) return { refused: "Refused" };
   // Numbers of 4+ digits must come from the user, the facts or the call, never from the model.
   const known = [text, ...m.facts, ...transcript.map((t) => t.text)].join(" ").replace(/[\s-]/g, "");
   if ((line.match(/\d[\d\s-]{2,}\d/g) ?? []).some((n) => !known.includes(n.replace(/[\s-]/g, ""))))
     return { refused: "The line has a number the user did not give" };
-  return checked(line, [], m);
+  const name = firstName(m);
+  if (name !== "The customer" && new RegExp(String.raw`\b(?:i am|i'm|this is|my name is)\s+${name}\b`, "i").test(line))
+    return { refused: "Line never speaks as the customer" };
+  // A yes agrees to what the business just said.
+  const lastAgent = transcript.findLast((t) => t.speaker === "agent");
+  return checked(line, affirms.test(line) && lastAgent ? [asStatement(lastAgent.text)] : [], m);
 }
 
 // ── Summary ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -293,15 +330,17 @@ const OperatorOut = z.object({ say: z.string(), offer: z.number().nullable() });
 const operatorFormat = zodOutputFormat(OperatorOut);
 
 /**
- * The operator's words, clamped in code: an offer below the floor becomes the floor, and a reply that names
- * any price below the floor is replaced, so no wording of the model can go under it.
+ * The operator's words, clamped in code: a reply that offers or names a price below the floor (as "$45", "45 dollars",
+ * "40 bucks"), or any percentage off, is replaced without naming the floor. Prices in words ("forty-five") are left
+ * to the prompt, which asks for digits.
  */
 export function clampToFloor(p: Persona, say: string, offer: number | null): string {
-  if (offer != null && offer < p.floor) return `The best I can do is ${money(p.floor)} a month.`;
-  const prices = [...say.matchAll(/\$\s?(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1]));
-  if (prices.some((x) => x < p.floor))
-    return offer != null ? `I can't go that low. The best I can do is ${money(offer)} a month.` : "I'm sorry, I can't go that low.";
-  return say;
+  const prices = [...say.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|bucks)\b/gi)].map((x) =>
+    Number((x[1] ?? x[2])!.replace(/,/g, "")),
+  );
+  const below = (offer != null && offer < p.floor) || prices.some((x) => x < p.floor) || /\d\s*%|\bpercent\b/i.test(say);
+  if (!below) return say;
+  return offer != null && offer >= p.floor ? `I can't go that low. The best I can do is ${money(offer)} a month.` : "I'm sorry, I can't go that low.";
 }
 
 /** The practice operator's next line. Line's turns are the caller; the operator's own turns are `agent`. */

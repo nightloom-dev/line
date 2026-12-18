@@ -38,14 +38,21 @@ export const cardProps = {
 export type Kind = keyof typeof cardProps;
 export type PropsOf<K extends Kind> = z.infer<(typeof cardProps)[K]>;
 
-const dropNulls = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+// A skipped slot: null, undefined or an empty string (the model writes "" for an optional text it has not got).
+const dropNulls = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== ""));
 
 /**
- * One OpenUI Lang statement for a card, or undefined (with a warning) when the props do not fit the card.
+ * One OpenUI Lang statement for a card, or undefined (with a warning) when a required prop does not fit the card.
  * Arguments are positional: skipped ones in the middle are `null`, trailing ones are left off.
  */
 export function toOpenUI<K extends Kind>(kind: K, props: unknown): string | undefined {
-  const parsed = cardProps[kind].safeParse(props && typeof props === "object" ? dropNulls(props) : props);
+  const slots: Record<string, unknown> | undefined = props && typeof props === "object" ? dropNulls(props) : undefined;
+  let parsed = cardProps[kind].safeParse(slots);
+  // One bad optional slot (a summary's date) costs only that slot: drop the failing slots and try once more.
+  if (!parsed.success && slots) {
+    for (const issue of parsed.error.issues) delete slots[String(issue.path[0])];
+    parsed = cardProps[kind].safeParse(slots);
+  }
   if (!parsed.success) {
     console.warn(`brain: dropped an invalid ${kind} card: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
     return undefined;

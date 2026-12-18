@@ -2,7 +2,7 @@
 
 A library, hosted in process by `services/call`. One entry, `services/brain/src/index.ts`. It turns what the business says into facts, menu presses and a card for the user, turns the user's tap or typed text into the line Line says, writes the call summary, and plays the practice operator.
 
-The model is `claude-haiku-5-5` through `@anthropic-ai/sdk`, one short call per step: no thinking, effort `low`, small `max_tokens`, structured JSON output where there are slots. The key is `ANTHROPIC_API_KEY` from the repo root `.env` (the host process loads it). The model fills slots; code writes the OpenUI Lang, so every card has the web's exact syntax, component names and argument order.
+The model is `claude-haiku-5-5` through `@anthropic-ai/sdk`, one short call per step: no thinking, effort `low`, small `max_tokens`, structured JSON output where there are slots. `hear` and `lineForSay` time out after 3 s with no retry; the summary and the operator get 10 s and one retry. The key is `ANTHROPIC_API_KEY` from the repo root `.env` (the host process loads it). The model fills slots; code writes the OpenUI Lang, so every card has the web's exact syntax, component names and argument order.
 
 ```sh
 npm test         # vitest with a mocked model client; no network
@@ -26,7 +26,7 @@ type Persona = { company: string; product: string; price: number; floor: number;
 openingLine(m: Mission): string
 holdPhrase(): string
 hear(m: Mission, transcript: Turn[], utterance: string): Promise<Heard>
-lineForTap(m: Mission, transcript: Turn[], card: Card, action: string, value?: string): Promise<{ text: string } | { refused: string }>
+lineForTap(m: Mission, transcript: Turn[], card: Card, action: string, value?: string | number): Promise<{ text: string } | { refused: string }>
 lineForSay(m: Mission, transcript: Turn[], text: string): Promise<{ text: string } | { refused: string }>
 summaryFor(m: Mission, transcript: Turn[], facts: string[]): Promise<string>
 operatorReply(p: Persona, transcript: Turn[]): Promise<string>
@@ -48,12 +48,12 @@ setClient(client): void                                               // tests i
 
 ## Guarantees
 
-- **Invalid model output never throws.** A card whose slots fail validation goes to `console.warn` and is dropped; the facts and state from the same answer are kept. Answers that are not JSON give `{ facts: [] }`. A menu press must be 1–8 of `0-9*#`. API errors (network, auth, rate limit) do throw: the caller says `holdPhrase()` and moves on.
-- **Red lines are checked twice:** in each prompt, and in code (`redLineHit`) on every line before it is returned. The code check refuses a sentence that takes up a red-line topic (contract, autopay, bundle or add-ons, order, payment details, SSN) unless it is a question or negates the topic ("no new contract"). An accepted Offer is checked with its terms, so accepting a contract offer is refused under "No new contract" even though "That works" names no contract. Red lines outside these topics are enforced by the prompt only. `redLines` holds prohibitions (ids like `no-contract` or labels like "No new contract"); permissions such as "Line may say I will cancel" do not belong there.
-- **Always refused**, whatever the red lines: an SSN, a payment card number (Luhn), a claim to be human.
+- **Invalid model output never throws.** A bad optional slot (an empty hint, a date that is not a date) is dropped on its own; a card whose required slots fail goes to `console.warn` and is dropped, and the facts and state from the same answer are kept. Facts never carry an SSN or a card number. Answers that are not JSON give `{ facts: [] }`. A menu press must be 1–8 of `0-9*#`. API errors (network, auth, rate limit) do throw: the caller says `holdPhrase()` and moves on.
+- **Red lines are checked twice:** in each prompt, and in code (`redLineHit`) on every line before it is returned. `redLines` holds the web's ids (`no-contract`, `no-bundle`, `no-payment`, `hold-only`) or labels ("No new contract"). The code check knows these topics: contract or agreement, autopay, bundle or add-ons, order or purchase (also `hold-only`), payment details or paying now (`no-payment`), SSN. A sentence crosses a red line when, after its negated mentions ("no new contract", "without autopay", "no-contract") are taken out, it still names the topic; "no problem, the contract is fine" is not a negation. Only questions that ask for information ("Does it need a contract?") are exempt; a request ("Could you sign me up for the contract?") is not. What a line agrees to is checked with it: an accepted Offer's title, term and contract flag (an unknown contract under a contract red line is accepted only "as long as there's no new contract"), the question of a Choice answered with anything but "no", and the business's last words when a typed line says yes. Red lines outside these topics (`keep-speed`) are enforced by the prompt only; permissions such as `may-cancel` are ignored by the code check.
+- **Always refused**, whatever the red lines: an SSN (also any InfoRequest labelled SSN or social security), a payment card number (Luhn), a claim to be human (curly apostrophes included), and in `lineForSay` speaking as the customer ("This is Alex Rivera"). A model refusal is never spoken, however it is wrapped.
 - **No invented data.** Offer counters come from the mission target (the target and halfway to it), never from the model; leverage must be one of the mission's facts or it is dropped. `lineForSay` refuses a line with a number of 4+ digits that is not in the user's text, the facts or the transcript. When the business asks for personal data, `hear` makes an `InfoRequest` card; it never fills the value in.
 - **Secrets.** `lineForTap` never sends an InfoRequest value to the model, never logs it and never puts it in a refusal; it is spoken once, digit by digit. The caller keeps it out of later transcripts too: record that line turn masked (e.g. "It's ••••").
-- **The practice floor holds in code:** an offer below the floor becomes "The best I can do is $<floor> a month.", and a reply naming any price below the floor is replaced.
+- **The practice floor holds in code:** a reply that offers or names a price below the floor ("$45", "45 dollars", "40 bucks") or any percentage off is replaced with "I'm sorry, I can't go that low." (or the model's own offer, if that is at or above the floor), without naming the floor. Prices written in words are left to the prompt, which asks for digits.
 
 ## Not done
 
