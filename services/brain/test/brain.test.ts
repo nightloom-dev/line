@@ -1,5 +1,5 @@
 import { createLibrary, createParser, defineComponent } from "@openuidev/lang-core";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardProps, readCard } from "../src/cards.ts";
 import {
@@ -92,13 +92,13 @@ describe("red lines", () => {
   });
 
   it("checks typed text after the model: red lines, refusals and invented numbers", async () => {
-    answer("Okay, please go ahead and sign me up for the two-year contract.");
+    answer({ crosses: null, line: "Okay, please go ahead and sign me up for the two-year contract." });
     expect(await lineForSay(mission, [], "take the 2 year deal")).toEqual({ refused: "Red line: No new contract" });
-    answer("REFUSE: needs the account PIN");
+    answer({ crosses: "needs the account PIN", line: "" });
     expect(await lineForSay(mission, [], "give them my PIN")).toEqual({ refused: "needs the account PIN" });
-    answer("Sure, the account number is 5551 2345.");
+    answer({ crosses: null, line: "Sure, the account number is 5551 2345." });
     expect(await lineForSay(mission, [], "give them the account number")).toEqual({ refused: "The line has a number the user did not give" });
-    answer("Do you have any cheaper plans without a contract?");
+    answer({ crosses: null, line: "Do you have any cheaper plans without a contract?" });
     expect(await lineForSay(mission, [], "ask about cheaper plans")).toEqual({ text: "Do you have any cheaper plans without a contract?" });
   });
 });
@@ -253,10 +253,10 @@ describe("review fixes", () => {
 
   it("M4: a yes carries the terms it agrees to", async () => {
     const t = [{ speaker: "agent" as const, text: "I can do $50 a month if you sign a two-year contract." }];
-    answer("Yes, that sounds great, let's do it.");
+    answer({ crosses: null, line: "Yes, that sounds great, let's do it." });
     expect(await lineForSay(mission, t, "yes")).toHaveProperty("refused");
     const ask = [{ speaker: "agent" as const, text: "Do you want autopay?" }];
-    answer("Sure, go ahead.");
+    answer({ crosses: null, line: "Sure, go ahead." });
     expect(await lineForSay(mission, ask, "sure")).toHaveProperty("refused");
     const choice = card('root = Choice("Do you want the 2-year contract to get $50?", ["Yes", "No"])');
     expect(await lineForTap(mission, [], choice, "choose", "Yes")).toHaveProperty("refused");
@@ -277,15 +277,15 @@ describe("review fixes", () => {
   });
 
   it("M6: a refusal in any wrapping is never spoken, and a speaker prefix is stripped", async () => {
-    answer('"REFUSE: crosses the red line No new contract"');
+    answer({ crosses: null, line: '"REFUSE: crosses the red line No new contract"' });
     expect(await lineForSay(mission, [], "sign it")).toHaveProperty("refused");
-    answer("Line: Could you do $45 a month?");
+    answer({ crosses: null, line: "Line: Could you do $45 a month?" });
     expect(await lineForSay(mission, [], "ask for 45")).toEqual({ text: "Could you do $45 a month?" });
   });
 
   it("M7: no human claims, curly apostrophes included, and never speaking as the customer", async () => {
     for (const t of ["I’m a real person.", "I’m not an AI.", "I'm a real human.", "I am human."]) expect(redLineHit([t], []), t).toBeDefined();
-    answer("This is Alex Rivera, and I authorize the change.");
+    answer({ crosses: null, line: "This is Alex Rivera, and I authorize the change." });
     expect(await lineForSay(mission, [], "authorize it")).toHaveProperty("refused");
   });
 
@@ -345,10 +345,94 @@ describe("review fixes", () => {
       })(),
       new URL("apps/web/src/cards/contract.ts", root),
     ];
-    const source = candidates.map((u) => readFileSync(u, "utf8")).find((s) => /OfferProps = z\.object\(/.test(s))!;
+    const source = candidates.filter((u) => existsSync(u)).map((u) => readFileSync(u, "utf8")).find((s) => /OfferProps = z\.object\(/.test(s))!;
     for (const kind of Object.keys(cardProps)) {
       const body = new RegExp(String.raw`${kind}Props = z\.object\(\{([\s\S]*?)\n\}\)`).exec(source)![1]!;
       expect([...body.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), kind).toEqual(Object.keys(cardProps[kind as keyof typeof cardProps].shape));
     }
+  });
+});
+
+describe("review round 2", () => {
+  const web = ["no-contract", "no-bundle"];
+  const R = ["No new contract", "no autopay", "No TV or phone bundle"];
+  const say = async (line: string, transcript: { speaker: "agent" | "line"; text: string }[] = [], m: Mission = { ...mission, redLines: web }) => {
+    answer({ crosses: null, line });
+    return lineForSay(m, transcript, "...");
+  };
+  const agent = (text: string) => [{ speaker: "agent" as const, text }];
+
+  it("free text: the model decides first, only its line field is ever spoken, and it fails closed", async () => {
+    answer({ crosses: "Red line: no new contract", line: "Sure, sign me up." });
+    expect(await lineForSay(mission, [], "sign me up")).toEqual({ refused: "Red line: no new contract" });
+    answer("REFUSED: crosses red line no-contract");
+    expect(await lineForSay(mission, [], "sign")).toHaveProperty("refused");
+    answer({ crosses: null });
+    expect(await lineForSay(mission, [], "sign")).toHaveProperty("refused");
+    expect(await say("I can't say that, it crosses the customer's red line: No new contract.")).toHaveProperty("refused");
+    expect(await say("Could you check for cheaper plans?")).toEqual({ text: "Could you check for cheaper plans?" });
+    const params = create.mock.calls.at(-1)![0];
+    expect(params.output_config.format.type).toBe("json_schema");
+    create.mockResolvedValueOnce({});
+    expect(await hear(mission, [], "Hello?")).toEqual({ facts: [] });
+  });
+
+  it("A: negated wishes and confirmations of them are spoken under the web's ids", async () => {
+    for (const t of ["I don't want the TV bundle.", "I don't want to sign a new contract.", "Alex doesn't want a contract.", "Please remove the TV bundle.", "No TV or phone bundle, please."])
+      expect(redLineHit([t], web), t).toBeUndefined();
+    expect(await say("Yes, please do that.", agent("I can remove the TV bundle and get you to $55."))).toEqual({ text: "Yes, please do that." });
+    expect(await say("Yes, that's right.", agent("Just to confirm, you don't want the TV bundle, right?"))).toEqual({ text: "Yes, that's right." });
+  });
+
+  it("B: double negatives agree", () => {
+    for (const t of ["I'm not against a contract.", "No doubt the contract works for us.", "I wouldn't say no to a contract.", "I'd never say no to autopay."])
+      expect(redLineHit([t], R), t).toBeDefined();
+  });
+
+  it("C: suggestions phrased as questions are not information questions", () => {
+    for (const t of ["Is it possible to sign me up for the two-year contract today?", "How about we go with the two-year contract?", "What if we add the TV bundle?", "Why don't we just do the contract?", "Do you mind adding autopay?"])
+      expect(redLineHit([t], R), t).toBeDefined();
+    expect(redLineHit(["So does that plan need a contract?"], R)).toBeUndefined();
+  });
+
+  it("D: paraphrases of each topic", () => {
+    for (const t of ["Lock me in for 24 months.", "Sign me up for the 2-year term.", "I'll commit to two years.", "Sign me up for automatic billing.", "Set up recurring payments from my bank.", "Enroll me in auto bill pay.", "Add the TV package."])
+      expect(redLineHit([t], R), t).toBeDefined();
+    const stock = ["hold-only", "no-payment"];
+    for (const t of ["Please ring it up.", "Put it on my card.", "I'll pay by card.", "I'll pay with my Visa.", "Yes, process the payment.", "Sell me one, please.", "I bought it."])
+      expect(redLineHit([t], stock), t).toBeDefined();
+    expect(redLineHit(["Can I pay for it when I pick it up?"], stock)).toBeUndefined();
+  });
+
+  it("E: any yes to a contract offer is refused", async () => {
+    const t = agent("I can do $50 a month if you sign a two-year contract.");
+    for (const line of ["Perfect, let's go with that.", "Absolutely, I'll take that offer."]) expect(await say(line, t), line).toHaveProperty("refused");
+  });
+
+  it("F: the safe option of a Choice is spoken", async () => {
+    const both = card('root = Choice("Month-to-month at $65, or the 2-year contract at $50?", ["Month-to-month at $65", "2-year contract at $50"])');
+    expect(await lineForTap(mission, [], both, "choose", "Month-to-month at $65")).toHaveProperty("text");
+    expect(await lineForTap(mission, [], both, "choose", "2-year contract at $50")).toHaveProperty("refused");
+    const yesNo = card('root = Choice("Do you want the 2-year contract?", ["Yes", "Not now"])');
+    expect(await lineForTap(mission, [], yesNo, "choose", "Not now")).toHaveProperty("text");
+    expect(await lineForTap(mission, [], yesNo, "choose", "Yes")).toHaveProperty("refused");
+  });
+
+  it("G: human claims", () => {
+    for (const t of ["I'm not AI.", "I'm not an A.I.", "I'm a real live person.", "I am not an artificial intelligence.", "You're talking to a real person.", "This is a human speaking."])
+      expect(redLineHit([t], []), t).toBeDefined();
+  });
+
+  it("H: never speaks as the customer, whatever the name looks like", async () => {
+    for (const t of ["Alex here, go ahead.", "Hi, Alex Rivera speaking.", "It's Alex, the account holder.", "Yes, this is Mr. Rivera.", "I'm the account holder."])
+      expect(await say(t), t).toHaveProperty("refused");
+    expect(await say("This is Alex, go ahead.", [], { ...mission, customer: "alex rivera" })).toHaveProperty("refused");
+    expect(await say("This is AJ.", [], { ...mission, customer: "AJ Smith" })).toHaveProperty("refused");
+    expect(await say("Could you hold it?", [], { ...mission, customer: "Jo(hn Smith" })).toEqual({ text: "Could you hold it?" });
+  });
+
+  it("low: contract-free and a labelled question are spoken", () => {
+    expect(redLineHit(["I'd like the contract-free plan, please."], R)).toBeUndefined();
+    expect(redLineHit(["Quick question: does it need a contract?"], R)).toBeUndefined();
   });
 });

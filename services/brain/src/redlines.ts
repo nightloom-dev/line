@@ -5,27 +5,28 @@
 // takes the topic up. Only questions that ask for information ("Does it need a contract?") are exempt.
 // ponytail: keyword topics, not understanding; red lines outside these topics are enforced by the prompt only.
 const topics: { redLine: RegExp; topic: string }[] = [
-  { redLine: /contract|commitment/i, topic: String.raw`(?:contracts?|commitments?|(?:term )?agreements?)` },
-  { redLine: /auto[- ]?pay|automatic pay/i, topic: String.raw`(?:auto[- ]?pay|automatic payments?)` },
-  { redLine: /bundle|add[- ]?ons?/i, topic: String.raw`(?:bundles?|add[- ]?ons?)` },
+  { redLine: /contract|commitment/i, topic: String.raw`(?:contracts?|commitments?|(?:term )?agreements?|commit to|lock(?:ed)? (?:me |it |that )?in|\d+-(?:year|month) term)` },
+  { redLine: /auto[- ]?pay|automatic pay/i, topic: String.raw`(?:auto[- ]?pay|automatic (?:payments?|billing)|auto[- ]?bill(?: ?pay)?|auto[- ]?debit|recurring payments?)` },
+  { redLine: /bundle|add[- ]?ons?/i, topic: String.raw`(?:bundles?|add[- ]?ons?|packages?)` },
   {
     redLine: /\b(?:orders?|purchases?|buy)\b|hold[- ]only/i,
-    topic: String.raw`(?:order(?:ed|ing)?|purchas(?:e|ed|ing)|buy(?:ing)?|charge)`,
+    topic: String.raw`(?:order(?:ed|ing)?|purchas(?:e|ed|ing)|buy(?:ing)?|bought|sell|charge|ring (?:it|that|them) up|check ?out)`,
   },
   {
     redLine: /(?<!auto[- ]?)pay|card|bank/i,
-    topic: String.raw`(?:card number|credit card|debit card|card on file|cvv|cvc|security code|expiration date|routing number|bank account|charge|pay(?:ing)? (?:for|now|today|over the phone))`,
+    topic: String.raw`(?:card number|credit card|debit card|card on file|cvv|cvc|security code|expiration date|routing number|bank account|charge|put it on|payment|pay(?:ing)? (?:(?:for it )?(?:now|today|over the phone)|by|with))`,
   },
   { redLine: /ssn|social security/i, topic: String.raw`(?:ssn|social security)` },
 ];
 // "no new contract", "no-contract", "don't want a contract"; not "no problem, the contract", "don't mind a contract".
-const negation = String.raw`\b(?:no|not|without|never|don't|do not|won't|decline|skip|avoid|instead of)(?:\s+|-)(?!mind|problem|worries|issue|bad|matter)(?:[\w'-]+\s+){0,2}`;
-const asksInfo = /^\W*(?:does|do|is|are|was|will it|what|which|how|when|why)\b/i;
+const fillers = String.raw`(?:want|wants|need|needs|to|be|sign|signing|up|for|add|adding|take|taking|get|getting|keep|use|set|commit|any|a|an|the|my|this|that|new|more|another|other|extra|annual|yearly|tv|phone|cable|streaming|or|and|\w+-(?:year|month))`;
+const negation = String.raw`\b(?:no|not|without|never|don't|doesn't|do not|does not|won't|will not|wouldn't|decline|skip|avoid|instead of|remove|drop|cancel|rather not)(?:\s+|-)(?!to\b)(?:${fillers}\s+){0,5}`;
+const asksInfo = /^\W*(?:(?:so|and|also)\W+)?(?!is it possible|is it ok|how about|what about|what if|why don't|why not|do you mind)(?:does|do|is|are|was|will it|what|which|how|when|why)\b/i;
 
 const ssn = /\b\d{3}[- ]\d{2}[- ]\d{4}\b/;
 const longDigits = /\d(?:[ -]?\d){12,18}/g;
 const claimsHuman =
-  /\b(?:i am|i'm)\s+(?:not\s+an?\s+(?:ai|a\.i\.|bot|robot|machine|assistant|computer|recording)|(?:an?\s+)?(?:real\s+|live\s+|actual\s+)?(?:human|person)(?:\s+being)?)\b/i;
+  /\b(?:i am|i'm)\s+(?:not\s+(?:an?\s+)?(?:ai|a\.i|artificial intelligence|bot|robot|machine|assistant|computer|recording)|(?:an?\s+)?(?:(?:real|live|actual)\s+)*(?:human|person)(?:\s+being)?)(?!\w)|\b(?:you're|you are) (?:talking|speaking) (?:to|with) (?:an?\s+)?(?:(?:real|live|actual)\s+)*(?:human|person)\b|\bthis is (?:an?\s+)?(?:(?:real|live|actual)\s+)*(?:human|person)\b/i;
 
 function luhn(digits: string): boolean {
   let sum = 0;
@@ -51,11 +52,12 @@ export function redLineHit(texts: string[], redLines: string[]): string | undefi
     if (ssn.test(text)) return "Line never says an SSN";
     if ([...text.matchAll(longDigits)].some(([m]) => luhn(m.replace(/\D/g, "")))) return "Line never says a payment card number";
     if (claimsHuman.test(text)) return "Line never claims to be human";
-    const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => !(s.trim().endsWith("?") && asksInfo.test(s)));
+    // "Quick question: does it need a contract?" asks like "Does it need a contract?".
+    const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => !(s.trim().endsWith("?") && asksInfo.test(s.replace(/^[^:?]*:\s*/, ""))));
     for (const redLine of redLines) {
       for (const { redLine: names, topic } of topics) {
         if (!names.test(redLine.replace(/-/g, " "))) continue;
-        const takes = new RegExp(String.raw`\b${topic}\b`, "i");
+        const takes = new RegExp(String.raw`\b${topic}\b(?!-free)`, "i");
         const refused = new RegExp(negation + topic, "gi");
         if (sentences.some((s) => takes.test(s.replace(refused, "")))) return `Red line: ${redLine}`;
       }
