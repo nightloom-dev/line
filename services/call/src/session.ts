@@ -44,6 +44,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let persona: Persona | undefined; // set in practice: no phone, the brain plays the operator
   let relay: WebSocket | undefined;
   let placed: { twilio: TwilioEnv; sid: string } | undefined;
+  let answered = false; // Twilio fetched the TwiML: only then may the relay connect
   let state: State | undefined;
   let ended = false;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -201,9 +202,13 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   web.on("close", () => void end());
 
   return {
-    /** A live call that was placed and has no relay socket yet. */
-    awaitsRelay: () => Boolean(mission && !persona && !relay && !ended),
-    twiml: (twilio: TwilioEnv) => (mission && !ended ? relayTwiml(twilio, id, brain.openingLine(mission)) : undefined),
+    /** A live call that was answered (its TwiML fetched) and has no relay socket yet. */
+    awaitsRelay: () => Boolean(mission && !persona && answered && !relay && !ended),
+    twiml(twilio: TwilioEnv) {
+      if (!mission || persona || ended) return undefined;
+      answered = true;
+      return relayTwiml(twilio, id, brain.openingLine(mission));
+    },
     /** Twilio's status callback: a final status ends the call. */
     status(callStatus: string) {
       if (!finalStatuses.has(callStatus)) return;

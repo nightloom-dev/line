@@ -14,7 +14,7 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Accepted only with a loopback `Host`, a loopback `Origin` (or none) and no Cloudflare headers, so neither the public tunnel nor another page in the browser can start a call. |
 | `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true"/></Connect>`. Default STT and TTS providers. |
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
-| `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed, one relay per call. |
+| `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
 
 ## A live call
 
@@ -51,7 +51,7 @@ When the brain throws (network, auth, rate limit), Line says `holdPhrase()` once
 ## Known limits
 
 - The service dials the number the web sends (SPEC §6 business lines only is not checked here yet); `CALL_TO` pins it for the demo.
-- The relay handshake is not signature-checked: the call id is a random UUID only Twilio and the browser know.
+- The relay handshake is not signature-checked: the call id is a random UUID only Twilio and the browser know, and the relay is taken only after Twilio fetched that call's TwiML.
 - One process, sessions in memory: a restart drops live calls.
 
 ## Roadmap: join the call

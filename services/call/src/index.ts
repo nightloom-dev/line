@@ -23,7 +23,7 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxBodyBytes });
 
   const server = createServer(async (req, res) => {
-    const [, route, id = ""] = /^\/(twiml|status)\/([\w-]{1,64})$/.exec(path(req)) ?? [];
+    const [, route, id = ""] = new RegExp(`^/(twiml|status)/(${uuid})$`, "i").exec(path(req)) ?? [];
     if (req.method !== "POST" || !route) return closed(res, 404);
     const twilio = twilioEnv(env);
     if ("missing" in twilio) return closed(res, 503);
@@ -42,7 +42,7 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
 
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy()); // a client that resets mid-handshake must not crash the process
-    const [, kind, id = ""] = /^\/(ws\/call|relay)\/([\w-]{1,64})$/.exec(path(req)) ?? [];
+    const [, kind, id = ""] = new RegExp(`^/(ws/call|relay)/(${uuid})$`, "i").exec(path(req)) ?? [];
     const session = sessions.get(id);
     // Calls are started only from the web on this machine (Vite proxy): never through the public tunnel,
     // where anyone with PUBLIC_URL could dial any number on our account, and never from another page.
@@ -50,9 +50,10 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
       loopHost.test(req.headers.host ?? "") &&
       !("cf-connecting-ip" in req.headers) &&
       (!req.headers.origin || loopOrigin.test(req.headers.origin));
-    // One web socket per call id; the relay only for a call we placed and that has no relay yet.
+    // One web socket per call id; the relay only for a call we placed, whose TwiML Twilio has fetched,
+    // and that has no relay yet.
     // ponytail: the relay handshake is not signature-checked; the call id is a random UUID only Twilio and
-    // the browser know. Check X-Twilio-Signature on the upgrade if ids ever become guessable.
+    // the browser know. Check X-Twilio-Signature on the upgrade if that ever stops being enough.
     const ok = kind === "ws/call" ? !session && local : kind === "relay" && session?.awaitsRelay();
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -63,6 +64,8 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
   return server;
 }
 
+/** Call ids are random UUIDs (the web makes them with crypto.randomUUID): not guessable. */
+const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const loopHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const loopOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const path = (req: IncomingMessage) => URL.parse(req.url ?? "/", "http://call")?.pathname ?? "";

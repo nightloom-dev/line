@@ -121,13 +121,14 @@ async function liveCall(id: string) {
   const web = await socket<ServerEvent>(`/ws/call/${id}`);
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
+  expect((await twilioPost(`/twiml/${id}`, { CallSid: "CA0001" })).status).toBe(200);
   const relay = await socket(`/relay/${id}`);
   relay.send({ type: "setup", sessionId: "VX0001", callSid: "CA0001", from: "+15005550001", to: mission.phone });
   return { web, relay };
 }
 
 it("places the call over REST and answers with the ConversationRelay TwiML", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-1");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000001");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
   const [{ path, auth, form }] = dialed as [(typeof dialed)[0]];
@@ -136,33 +137,33 @@ it("places the call over REST and answers with the ConversationRelay TwiML", asy
   expect(Object.fromEntries(form)).toEqual({
     To: mission.phone,
     From: "+15005550001",
-    Url: `${publicUrl}/twiml/call-1`,
-    StatusCallback: `${publicUrl}/status/call-1`,
+    Url: `${publicUrl}/twiml/00000000-0000-4000-8000-000000000001`,
+    StatusCallback: `${publicUrl}/status/00000000-0000-4000-8000-000000000001`,
     TimeLimit: "1200",
   });
 
-  const res = await twilioPost("/twiml/call-1", { CallSid: "CA0001", CallStatus: "in-progress" });
+  const res = await twilioPost("/twiml/00000000-0000-4000-8000-000000000001", { CallSid: "CA0001", CallStatus: "in-progress" });
   expect(res.status).toBe(200);
   const twiml = await res.text();
-  expect(twiml).toContain('<ConversationRelay url="wss://line.example/relay/call-1"');
+  expect(twiml).toContain('<ConversationRelay url="wss://line.example/relay/00000000-0000-4000-8000-000000000001"');
   expect(twiml).toContain('welcomeGreeting="Hi, this is an AI assistant calling on behalf of Alex Rivera.');
   expect(twiml).toContain('dtmfDetection="true"');
   expect(twiml).toContain('welcomeGreetingInterruptible="none"'); // the AI and recording disclosure is heard whole
 });
 
 it("rejects Twilio requests with a bad or missing signature", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-2");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000002");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
-  expect((await twilioPost("/twiml/call-2", { CallSid: "CA0001" }, "not-the-token")).status).toBe(403);
-  expect((await fetch(`http://${base}/twiml/call-2`, { method: "POST", body: "CallSid=CA0001" })).status).toBe(403);
-  expect((await twilioPost("/status/call-2", { CallStatus: "completed" }, "not-the-token")).status).toBe(403);
+  expect((await twilioPost("/twiml/00000000-0000-4000-8000-000000000002", { CallSid: "CA0001" }, "not-the-token")).status).toBe(403);
+  expect((await fetch(`http://${base}/twiml/00000000-0000-4000-8000-000000000002`, { method: "POST", body: "CallSid=CA0001" })).status).toBe(403);
+  expect((await twilioPost("/status/00000000-0000-4000-8000-000000000002", { CallStatus: "completed" }, "not-the-token")).status).toBe(403);
   expect(web.got.map((e) => e.type)).toEqual(["state"]); // the forged status did not end the call
 });
 
 it("starts calls only from this machine: not through the tunnel, not from a foreign page", async () => {
   const refused = async (headers: Record<string, string>) => {
-    const ws = new WebSocket(`ws://${base}/ws/call/call-9`, { headers });
+    const ws = new WebSocket(`ws://${base}/ws/call/00000000-0000-4000-8000-000000000009`, { headers });
     const [, res] = await once(ws, "unexpected-response");
     return res.statusCode;
   };
@@ -173,7 +174,7 @@ it("starts calls only from this machine: not through the tunnel, not from a fore
   expect(await refused({ Origin: "http://localhost.evil.example" })).toBe(404);
   expect(dialed).toEqual([]);
   // The web through the Vite proxy: Host and Origin are the dev server's.
-  const ws = new WebSocket(`ws://${base}/ws/call/call-9`, { headers: { Host: "localhost:5281", Origin: "http://localhost:5281" } });
+  const ws = new WebSocket(`ws://${base}/ws/call/00000000-0000-4000-8000-000000000009`, { headers: { Host: "localhost:5281", Origin: "http://localhost:5281" } });
   await once(ws, "open");
   ws.close();
 });
@@ -181,7 +182,7 @@ it("starts calls only from this machine: not through the tunnel, not from a fore
 const counter = "Could you do 50?"; // what the scripted brain says for a counter of 50
 
 it("steers a live call: menu digits, a card, a tap spoken, a refused line kept silent, hang up with a summary", async () => {
-  const { web, relay } = await liveCall("call-3");
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000003");
   relay.send({ type: "prompt", voicePrompt: "Thank you for", lang: "en-US", last: false });
   relay.send({ type: "prompt", voicePrompt: "For billing, press 2.", lang: "en-US", last: true });
   await relay.until(has("sendDigits"));
@@ -240,7 +241,7 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
 });
 
 it("says the hold phrase once, 3 s after a card nobody tapped", async () => {
-  const { web, relay } = await liveCall("call-4");
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000004");
   await web.until(has("utterance"));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   relay.send({ type: "prompt", voicePrompt: "I can offer $65 a month.", last: true });
@@ -254,7 +255,7 @@ it("says the hold phrase once, 3 s after a card nobody tapped", async () => {
 });
 
 it("speaks an InfoRequest value once and keeps it masked on screen and in the transcript", async () => {
-  const { web, relay } = await liveCall("call-11");
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000011");
   relay.send({ type: "prompt", voicePrompt: "Can I get the account PIN?", last: true });
   await web.until(has("card"));
   web.send({ type: "tap", cardId: "pin-1", action: "send", value: "4471" });
@@ -271,7 +272,7 @@ it("speaks an InfoRequest value once and keeps it masked on screen and in the tr
 });
 
 it("says the hold phrase once when the brain throws, and the call goes on", async () => {
-  const { web, relay } = await liveCall("call-12");
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000012");
   relay.send({ type: "prompt", voicePrompt: "Sorry, rate limit test.", last: true });
   await relay.until(has("text"));
   relay.send({ type: "prompt", voicePrompt: "I can offer $60 a month.", last: true });
@@ -284,7 +285,7 @@ it("says the hold phrase once when the brain throws, and the call goes on", asyn
 });
 
 it("survives an oversized message and a malformed request path", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-13");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000013");
   web.send({ type: "say", text: "x".repeat(70_000) });
   const raw = connect(Number(base.split(":")[1]), "127.0.0.1");
   raw.on("error", () => {});
@@ -293,7 +294,7 @@ it("survives an oversized message and a malformed request path", async () => {
   post.on("error", () => {});
   post.end("POST //[ HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
   await new Promise((resolve) => setTimeout(resolve, 200));
-  const next = await socket<ServerEvent>("/ws/call/call-14"); // the process is still up
+  const next = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000014"); // the process is still up
   next.send({ type: "start", mission });
   await next.until(has("state"));
 });
@@ -301,7 +302,7 @@ it("survives an oversized message and a malformed request path", async () => {
 it("shows a refused call with Twilio's code, never its message", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   twilioReply = { status: 400, body: { code: 21211, message: "The 'To' number +12125550147 is not valid on AC0001" } };
-  const web = await socket<ServerEvent>("/ws/call/call-15");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000015");
   web.send({ type: "start", mission });
   await web.until(has("summary"));
   expect(web.got[1]).toMatchObject({ type: "fact", text: "The call did not go through: Twilio answered 400 (code 21211)" });
@@ -310,10 +311,29 @@ it("shows a refused call with Twilio's code, never its message", async () => {
 });
 
 it("hangs up the call when the browser socket closes mid-call", async () => {
-  const { web, relay } = await liveCall("call-16");
+  const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000016");
   await web.until(has("utterance"));
   web.close();
   await relay.until(has("end"));
+});
+
+it("takes the relay only for a UUID call whose TwiML Twilio fetched", async () => {
+  const id = "00000000-0000-4000-8000-000000000017";
+  const refused = async (path: string) => {
+    const ws = new WebSocket(`ws://${base}${path}`);
+    const [, res] = await once(ws, "unexpected-response");
+    return res.statusCode;
+  };
+  expect(await refused("/ws/call/not-a-uuid")).toBe(404);
+  const web = await socket<ServerEvent>(`/ws/call/${id}`);
+  web.send({ type: "start", mission });
+  await vi.waitFor(() => expect(dialed).toHaveLength(1));
+  expect(await refused(`/relay/${id}`)).toBe(404); // dialed, not answered yet
+  await twilioPost(`/twiml/${id}`, { CallSid: "CA0001" });
+  const relay = new WebSocket(`ws://${base}/relay/${id}`);
+  await once(relay, "open");
+  expect(await refused(`/relay/${id}`)).toBe(404); // one relay per call
+  relay.close();
 });
 
 it("signs like Twilio's documented example", () => {
@@ -322,10 +342,10 @@ it("signs like Twilio's documented example", () => {
 });
 
 it("ends with a summary when Twilio reports no answer", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-5");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000005");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
-  expect((await twilioPost("/status/call-5", { CallSid: "CA0001", CallStatus: "no-answer" })).status).toBe(204);
+  expect((await twilioPost("/status/00000000-0000-4000-8000-000000000005", { CallSid: "CA0001", CallStatus: "no-answer" })).status).toBe(204);
   await web.until(has("summary"));
   expect(web.got.map((e) => e.type)).toEqual(["state", "fact", "state", "summary"]);
   expect(web.got[1]).toMatchObject({ type: "fact", text: "The call ended: no-answer" });
@@ -334,7 +354,7 @@ it("ends with a summary when Twilio reports no answer", async () => {
 });
 
 it("cancels a call the user hangs up while it rings, and hangs up if Twilio still asks for TwiML", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-10");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000010");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
   web.send({ type: "hangup" });
@@ -342,15 +362,16 @@ it("cancels a call the user hangs up while it rings, and hangs up if Twilio stil
   await vi.waitFor(() => expect(dialed).toHaveLength(2));
   expect(dialed[1]!.path).toBe("/2010-04-01/Accounts/AC0001/Calls/CA0001.json");
   expect(Object.fromEntries(dialed[1]!.form)).toEqual({ Status: "completed" });
-  const res = await twilioPost("/twiml/call-10", { CallSid: "CA0001" });
+  const res = await twilioPost("/twiml/00000000-0000-4000-8000-000000000010", { CallSid: "CA0001" });
   expect(await res.text()).toContain("<Hangup/>");
 });
 
 it("ends with a summary when the relay socket drops", async () => {
-  const web = await socket<ServerEvent>("/ws/call/call-6");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000006");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(dialed).toHaveLength(1));
-  const relay = new WebSocket(`ws://${base}/relay/call-6`);
+  await twilioPost("/twiml/00000000-0000-4000-8000-000000000006", { CallSid: "CA0001" });
+  const relay = new WebSocket(`ws://${base}/relay/00000000-0000-4000-8000-000000000006`);
   await once(relay, "open");
   relay.close();
   await web.until(has("summary"));
@@ -360,7 +381,7 @@ it("ends with a summary when the relay socket drops", async () => {
 it("dials CALL_TO instead of the mission phone and records when CALL_RECORD=1, without logging the number", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   Object.assign(env, { CALL_TO: "+15005550006", CALL_RECORD: "1" });
-  const web = await socket<ServerEvent>("/ws/call/call-7");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000007");
   web.send({ type: "start", mission });
   await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(2));
   expect(Object.fromEntries(dialed[0]!.form)).toMatchObject({ To: "+15005550006", Record: "true", RecordingChannels: "dual" });
@@ -373,7 +394,7 @@ it("dials CALL_TO instead of the mission phone and records when CALL_RECORD=1, w
 
 it("ends at once with the reason when Twilio is not configured", async () => {
   delete env.TWILIO_AUTH_TOKEN;
-  const web = await socket<ServerEvent>("/ws/call/call-8");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-000000000008");
   web.send({ type: "start", mission });
   await web.until(has("summary"));
   expect(web.got[1]).toMatchObject({ type: "fact", text: "The call service is missing TWILIO_AUTH_TOKEN" });
@@ -381,7 +402,7 @@ it("ends at once with the reason when Twilio is not configured", async () => {
 });
 
 it("runs a practice without Twilio: the operator answers each line Line says", async () => {
-  const web = await socket<ServerEvent>("/ws/call/practice-1");
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-100000000001");
   web.send({ type: "start", practice: { company: "Brightwave", product: "Internet 500", price: 89, floor: 55, style: "firm" } });
   await web.until(has("card"));
   web.send({ type: "tap", cardId: "offer-89", action: "counter", value: 60 });
