@@ -1,11 +1,11 @@
 # Line: who builds what
 
-Two owners, split 50/50 by effort. Estimates are agent-hours (ah) including review. Each owner changes only their own paths; changes in the other owner's area go through a task and a PR approved by that owner.
+Two owners, split 50/50 by effort. Where each file lives: [ARCHITECTURE.md](ARCHITECTURE.md). Estimates are agent-hours (ah) including review. Each owner changes only their own paths; changes in the other owner's area go through a task and a PR approved by that owner.
 
 | Owner | Areas | Paths | Estimate |
 | --- | --- | --- | --- |
 | `naezo` | call, speech, brain, practice backend, contract | `services/call/`, `services/speech/`, `services/brain/`, `services/practice/`, `packages/contract/` | ~24 ah |
-| `unwinned` | web, tools, scout, text, follow-up, bills | `apps/web/`, `services/tools/`, `docs/` | ~24 ah |
+| `unwinned` | web, tools, scout, text, follow-up, bills | `apps/web/`, `services/tools/`, `packages/tools-api/`, `docs/` | ~24 ah |
 
 Shared: root config, `package.json`, CI. The first PR that creates them is reviewed by both owners.
 

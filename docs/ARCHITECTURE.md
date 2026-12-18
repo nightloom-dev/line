@@ -1,0 +1,61 @@
+# Line: architecture map
+
+Read this before opening code. Every file lives where this map says; if a new file has no place here, change the map first (in the same PR, approved by the owner of that area).
+
+## Repo
+
+```
+apps/web/                  unwinned  browser app: screens, card library, OpenUI renderer
+  src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt
+  src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice
+  src/call/                          call socket client; replays contract sample logs offline
+  src/tools/                         client for the tools API
+services/call/             naezo     process 1: Twilio call, Media Streams, call state machine, DTMF, join,
+                                     web socket for the live call; hosts speech, brain, practice
+services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
+services/brain/            naezo     library: utterance → card (OpenUI Lang), tap → spoken line, red lines, disclosure
+services/practice/         naezo     library: AI operator with a hidden floor (text and voice)
+services/tools/            unwinned  process 2: Monid client, lookup, leverage, statutes, scout calls, SMS,
+                                     letters, email, receipts (source and cost)
+packages/contract/         naezo     call events web ⇄ call (SPEC §4): types, validators, sample logs
+packages/tools-api/        unwinned  tools HTTP API web ⇄ tools: request and response types, validators
+docs/                      unwinned  SPEC, TASKS, this map
+```
+
+## Dependency rules
+
+```
+apps/web ──────► packages/contract
+         └─────► packages/tools-api
+services/call ─► services/speech, services/brain, services/practice, packages/contract
+services/brain ► packages/contract
+services/tools ► packages/tools-api
+```
+
+- Arrows point one way only. Nothing imports `apps/web`. The two processes never import each other: they meet only through `packages/*`.
+- Each module has one entry, `src/index.ts`. Other modules import only that entry.
+- No `utils/`, `helpers/`, `common/`, `shared/`. Code used by two modules belongs to the module that owns the idea, or to a `packages/*` contract.
+- Secrets (Twilio, Monid, model keys) live only in services, read from the root `.env` (gitignored). The web bundle never sees a key: no `VITE_*` secrets.
+- Checked by machine, not by memory: npm workspaces list each module's allowed dependencies, and `npm run check` runs dependency-cruiser with the rules above, plus `tsc` and the tests.
+
+## Runtime
+
+```
+browser ── /ws/call/:id ────► services/call  ◄── /twilio/media ── Twilio
+   │                              │ speech, brain, practice (in process)
+   └──── /api/tools/* ────► services/tools ──► Monid (AgentLine, lookup, search, letters, email)
+```
+
+- Two Node processes. In development Vite proxies `/ws` and `/twilio` to `services/call` and `/api/tools` to `services/tools`; in production one domain does the same routing.
+- Until the call service is live, `apps/web/src/call/` replays the sample logs from `packages/contract`, so the web never waits for telephony.
+
+## Flows
+
+- **Steered call:** web `POST /api/tools/mission` (leverage) → user taps Call → `services/call` dials → speech turns audio into turns → brain sends a `card` event → user taps → `tap` → brain → speech says the line.
+- **Scout:** web → `/api/tools/scout` → Monid `place-calls` (up to 5) → transcripts → comparison table → tap a row starts a steered call.
+- **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards.
+- **Practice:** web → `/ws/call/:id?practice=1` → `services/call` runs `practice` instead of Twilio; the screen is the live-call screen.
+
+## Stack
+
+TypeScript, Node 24, npm workspaces, Vite + React with the OpenUI React renderer, vitest for units, Playwright for e2e. One `npm run check` before every PR.
