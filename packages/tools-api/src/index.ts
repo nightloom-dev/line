@@ -95,23 +95,39 @@ const section = <T extends z.ZodType>(item: T) =>
 export const MissionResponse = z.object({ offers: section(Offer), reports: section(Report), rules: section(Rule) });
 export type MissionResponse = z.infer<typeof MissionResponse>;
 
-// POST /api/tools/scout starts the calls; GET /api/tools/scout?calls=<callId>,<callId> polls them.
+// POST /api/tools/scout starts the calls; GET /api/tools/scout?calls=<callId>,<callId> polls them;
+// POST /api/tools/scout/stop hangs one up.
 export const ScoutRequest = z.object({
+  /** New for each attempt, the same when repeating one: a repeat then gets the same calls, not new ones. */
+  requestId: z.uuid(),
   question: text(500),
   /** Name in the opening line: "calling on behalf of <name>" (SPEC §6). */
   onBehalfOf: text(80),
-  targets: z.array(z.object({ name: text(200), phone: Phone })).min(1).max(5),
+  /**
+   * Place ids from a lookup this service answered. It dials the number that lookup listed for the place,
+   * never a number from the request (SPEC §6: business lines only).
+   */
+  targets: z
+    .array(z.object({ placeId: text(200) }))
+    .min(1)
+    .max(5)
+    .refine((targets) => new Set(targets.map((t) => t.placeId)).size === targets.length, "each business only once"),
 });
 export type ScoutRequest = z.infer<typeof ScoutRequest>;
 export const ScoutPollRequest = z.object({ calls: z.array(RunId).min(1).max(5) });
 export type ScoutPollRequest = z.infer<typeof ScoutPollRequest>;
+export const ScoutStopRequest = z.object({ callId: RunId });
+export type ScoutStopRequest = z.infer<typeof ScoutStopRequest>;
+/** `stopping: false` when the call had already ended. Either way, poll to see how it ended. */
+export const ScoutStopResponse = z.object({ callId: RunId, stopping: z.boolean() });
+export type ScoutStopResponse = z.infer<typeof ScoutStopResponse>;
 export const Turn = z.object({ speaker: z.enum(["agent", "line", "unknown"]), text: z.string() });
 export type Turn = z.infer<typeof Turn>;
 export const ScoutCall = z.object({
   /** Absent when the call could not be started. */
   callId: RunId.optional(),
   status: z.enum(["dialing", "live", "done", "failed"]),
-  /** The provider's own call result when done, e.g. "completed" or "no-answer". */
+  /** The provider's own call result when done, e.g. "completed" or "no-answer"; "stopped" after a stop. */
   outcome: z.string().optional(),
   error: ApiError.optional(),
   transcript: z.array(Turn),

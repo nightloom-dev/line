@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { EmailRequest, LetterRequest, MissionResponse, Receipt, RunId, ScoutRequest, SmsPollRequest } from "../src/index";
 
-const target = { name: "Tyre A", phone: "+15125550100" };
+const requestId = "3f0c2b9e-8f1a-4c4e-9a57-2d1b6c0e7a11";
+const targets = (n: number) => Array.from({ length: n }, (_, i) => ({ placeId: `ChIJexample000${i}` }));
 
 describe("validators", () => {
-  it("accept up to five scout targets with E.164 US numbers, trimming text", () => {
-    const parsed = ScoutRequest.parse({ question: "  Price for 4 tyres?  ", onBehalfOf: "Sam", targets: Array(5).fill(target) });
+  it("accept up to five different scout places with a request id, trimming text", () => {
+    const parsed = ScoutRequest.parse({ requestId, question: "  Price for 4 tyres?  ", onBehalfOf: "Sam", targets: targets(5) });
     expect(parsed.question).toBe("Price for 4 tyres?");
-    expect(ScoutRequest.safeParse({ question: "q", onBehalfOf: "Sam", targets: Array(6).fill(target) }).success).toBe(false);
-    expect(ScoutRequest.safeParse({ question: "q", onBehalfOf: "Sam", targets: [] }).success).toBe(false);
+    const scout = (more: object) => ScoutRequest.safeParse({ requestId, question: "q", onBehalfOf: "Sam", targets: targets(2), ...more }).success;
+    expect(scout({ targets: targets(6) })).toBe(false);
+    expect(scout({ targets: [] })).toBe(false);
+    expect(scout({ targets: [targets(1)[0], targets(1)[0]] })).toBe(false); // the same business twice
+    expect(scout({ targets: [{ name: "Tyre A", phone: "+15125550100" }] })).toBe(false); // a number, not a looked-up place
+    expect(scout({ requestId: "retry-1" })).toBe(false);
   });
 
   it.each(["512-555-0100", "+442079460958", "+1512555010", "15125550100"])("reject the number %s", (phone) => {

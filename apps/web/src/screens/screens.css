@@ -1,4 +1,4 @@
-/* Screens: Mission, Live call, Summary. Page layout and the line motif live in main.css. */
+/* Screens: Mission, Live call, Summary, Scout. Page layout and the line motif live in main.css. */
 
 .eyebrow {
   margin: 0 0 12px;
@@ -153,7 +153,7 @@
   gap: 10px 16px;
   margin: 28px 0 40px;
   padding: 12px 14px;
-  background: color-mix(in oklch, var(--surface) 88%, transparent);
+  background: color-mix(in oklch, var(--surface) 97%, transparent);
   backdrop-filter: blur(10px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -182,6 +182,17 @@
 .call-state[data-state="ended"]::before {
   background: var(--faint);
   animation: none;
+}
+/* Stays in view in the sticky bar after the sample banner has scrolled away. */
+.sample-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--warn);
+  border: 1px dashed color-mix(in oklch, var(--warn) 50%, transparent);
+  border-radius: 999px;
 }
 .call-path {
   display: flex;
@@ -293,7 +304,223 @@
   max-width: 620px;
 }
 
+/* ---------- Scout ---------- */
+
+.demo-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--warn);
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  border: 1px dashed color-mix(in oklch, var(--warn) 50%, transparent);
+  border-radius: 10px;
+}
+.demo-note svg {
+  flex: none;
+}
+
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
+}
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.scout-field {
+  display: grid;
+  gap: 8px;
+}
+.scout-pick {
+  display: grid;
+  gap: 14px;
+}
+.scout-search {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+.scout-search label {
+  display: grid;
+  gap: 8px;
+}
+.scout-places {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scout-place {
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 120ms;
+}
+.scout-place:has(input:disabled) {
+  cursor: not-allowed;
+}
+.scout-place[data-on] {
+  border-color: var(--accent);
+}
+.scout-place input {
+  grid-row: span 2;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.scout-place-name {
+  font-weight: 560;
+}
+.scout-place:has(input:disabled:not(:checked)) .scout-place-name {
+  color: var(--muted);
+}
+.scout-place-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.scout-error {
+  color: var(--warn);
+}
+
+/* Each call is its own short line: the pulse runs while the call is on, and stops when it ends. */
+.scout-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0 0 40px;
+  padding: 0;
+  list-style: none;
+}
+.scout-tile {
+  gap: 10px;
+  padding: 16px;
+}
+.scout-tile .signal {
+  margin: 4px 0;
+}
+.scout-tile[data-look="dialing"] .signal::after {
+  animation-duration: 1.4s;
+  opacity: 0.5;
+}
+.scout-tile[data-look="done"] .signal {
+  background: var(--accent);
+}
+.scout-tile:is([data-look="done"], [data-look="ended"]) .signal::after {
+  display: none;
+}
+.scout-tile[data-look="ended"] .signal {
+  background: none;
+  border-top: 1px dashed var(--line);
+}
+.scout-status {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0;
+}
+.scout-status .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.scout-compare {
+  display: grid;
+  gap: 14px;
+}
+.scout-table-wrap {
+  overflow-x: auto;
+}
+.scout-table {
+  width: 100%;
+  min-width: 900px; /* scrolls sideways on a phone rather than squeezing the terms */
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.scout-table th,
+.scout-table td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.scout-table thead th {
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.scout-table tbody th {
+  font-weight: 560;
+  white-space: nowrap;
+}
+.scout-table td {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.scout-table .scout-terms {
+  min-width: 16em;
+}
+.scout-table tbody tr {
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.scout-table tbody tr:hover {
+  background: var(--surface);
+}
+.scout-table .scout-price {
+  font-size: 20px;
+  font-weight: 640;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.scout-table tr[data-best] .scout-price {
+  color: var(--accent);
+}
+.scout-table .receipt {
+  padding: 5px 9px;
+  white-space: nowrap;
+  animation: none;
+}
+.scout-table .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.scout-back {
+  margin-top: 28px;
+}
+
 @media (max-width: 900px) {
+  .scout-search {
+    grid-template-columns: 1fr;
+  }
   .controls,
   .call-side {
     position: static;

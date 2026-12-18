@@ -1,4 +1,4 @@
-// Monid REST client: POST /v1/run and GET /v1/runs/{runId} (https://monid.ai/openapi.json).
+// Monid REST client: POST /v1/run, GET /v1/runs/{runId}, POST /v1/runs/{runId}/stop (https://monid.ai/openapi.json).
 // The key comes from MONID_API_KEY and goes only into the Authorization header: never logged, never in errors.
 import type { ApiError, ErrorCode, Receipt } from "@line/tools-api";
 
@@ -35,6 +35,8 @@ export type ToolCall = {
   input: { body?: object; queryParams?: object; pathParams?: object };
   /** USD cap on the run's estimate; 0 allows only free runs. */
   maxCost: number;
+  /** Monid's `idempotency-key`: a repeat with the same key gets the same run instead of a new one and a new charge. */
+  idempotencyKey?: string;
 };
 
 export type Run = {
@@ -46,9 +48,10 @@ export type Run = {
 };
 
 export async function runTool(call: ToolCall): Promise<Run> {
-  const init = {
+  const init: Init = {
     method: "POST",
     body: JSON.stringify({ provider: call.provider, endpoint: call.endpoint, input: call.input, maxCost: call.maxCost }),
+    headers: call.idempotencyKey ? { "idempotency-key": call.idempotencyKey } : {},
   };
   return toRun(await request("/v1/run", init, runTimeoutMs), call.source, call.maxCost);
 }
@@ -56,6 +59,18 @@ export async function runTool(call: ToolCall): Promise<Run> {
 /** Polls an asynchronous run (a call, a letter); `source` labels the receipt. */
 export async function getRun(runId: string, source: string): Promise<Run> {
   return toRun(await request(`/v1/runs/${encodeURIComponent(runId)}`, { method: "GET" }, readTimeoutMs), source);
+}
+
+/**
+ * Asks Monid to stop a run still in flight (a call hangs up). Stopping happens in the background: poll the run
+ * to see it end. False when the run had already ended (Monid's 409).
+ */
+export async function stopRun(runId: string, source: string): Promise<boolean> {
+  const res = await request(`/v1/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }, readTimeoutMs);
+  if (res.status === 409) return false;
+  if (res.status === 404) throw new ToolsError("not_found", `No such ${source}`);
+  toRun(res, source); // every other failure, mapped as for runs
+  return true;
 }
 
 /** The items of a list output: `{ items: [...] }` (the shape of Monid resources) or a bare array. */
@@ -78,7 +93,9 @@ export async function ownResource(provider: string, endpoint: string, field: str
 
 type Response = { status: number; headers: Headers; body: any };
 
-async function request(path: string, init: { method: string; body?: string }, timeoutMs: number): Promise<Response> {
+type Init = { method: string; body?: string; headers?: Record<string, string> };
+
+async function request(path: string, init: Init, timeoutMs: number): Promise<Response> {
   const key = process.env.MONID_API_KEY;
   if (!key) throw new ToolsError("not_configured", "MONID_API_KEY is not set in the root .env");
   for (let attempt = 0; ; attempt++) {
@@ -87,7 +104,7 @@ async function request(path: string, init: { method: string; body?: string }, ti
     try {
       res = await fetch(baseUrl + path, {
         ...init,
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${key}`, ...(init.body && { "Content-Type": "application/json" }), ...init.headers },
         signal: AbortSignal.timeout(timeoutMs),
       });
       body = await res.json().catch(() => null);
@@ -120,6 +137,10 @@ function toRun({ status, headers, body }: Response, source: string, maxCost?: nu
   if (body?.status === "BLOCKED")
     throw new ToolsError("blocked", body.reason ?? "A Monid workspace budget or run cap blocked this run");
   if (body?.status === "FAILED") throw new ToolsError("monid_unavailable", `Monid failed to run ${source}`);
+  if (body?.errorCode === "IDEMPOTENCY_KEY_IN_USE")
+    throw new ToolsError("rate_limited", "The same request is still being started, repeat it in a moment", 1);
+  if (body?.errorCode === "IDEMPOTENCY_KEY_REUSED")
+    throw new ToolsError("bad_request", "This request id was already used for a different request: send a new one");
 
   // A provider error comes back as a COMPLETED run with the provider's status (a provider 402 arrives as 502).
   const providerStatus = body?.providerResponse?.httpStatus;

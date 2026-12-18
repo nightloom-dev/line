@@ -4,7 +4,7 @@ import { ofType } from "../call/client";
 import { Card } from "../cards/Card";
 import type { ServerEvent, Tap } from "../cards/contract";
 import { Facts } from "../cards/FactList";
-import { factsOf } from "./LiveCall";
+import { factsOf, SampleNote } from "./LiveCall";
 
 /** Downloads an all-day calendar event (.ics) for `date` (YYYY-MM-DD). */
 function downloadReminder(date: string, text: string) {
@@ -26,10 +26,16 @@ function downloadReminder(date: string, text: string) {
   a.click();
 }
 
-type Props = { events: ServerEvent[]; business: string; onDone: () => void };
+type Props = {
+  events: ServerEvent[];
+  business: string;
+  /** The call was a sample log, not a real call: the screen says so. */
+  sample?: boolean;
+  onDone: () => void;
+};
 
 /** After the call: the summary the brain wrote (OpenUI Lang) and every fact confirmed on the call. */
-export function Summary({ events, business, onDone }: Props) {
+export function Summary({ events, business, sample, onDone }: Props) {
   const [note, setNote] = useState<string>();
   const summary = events.findLast(ofType("summary"));
   const facts = factsOf(events);
@@ -46,11 +52,14 @@ export function Summary({ events, business, onDone }: Props) {
   return (
     <main className="screen">
       <header className="screen-head">
-        <p className="eyebrow">Summary · {business}</p>
+        <p className="eyebrow">
+          {sample ? "Sample call summary" : "Summary"} · {business}
+        </p>
         <h1>
           Call done. <em>Here is what you got.</em>
         </h1>
       </header>
+      {sample && <SampleNote />}
       <div className="signal" aria-hidden />
       <div className="screen-body">
         <section className="summary-main" aria-label="Outcome">

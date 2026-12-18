@@ -17,9 +17,16 @@ The key is read from `MONID_API_KEY` and goes only into the `Authorization` head
 | `POST /api/tools/lookup` | `serpapi /google/maps` | $0.015 |
 | `POST /api/tools/mission` | `exa /search`, `scrapecreators /reddit/search`, `vaquill /us/statutes/search` in parallel | $0.007 + $0.00188 + $0.04 |
 | `POST /api/tools/scout`, `GET /api/tools/scout?calls=<id>,<id>` | `agentline /place-calls` per target (≤ 5), then `GET /v1/runs/{id}` | $0.10 first minute, then $0.10/min per call |
+| `POST /api/tools/scout/stop` | `GET /v1/runs/{id}`, then `POST /v1/runs/{id}/stop` (key scope `runs:update`) | free; a stopped call is mostly not charged |
 | `POST /api/tools/sms`, `GET /api/tools/sms?with=<phone>` | `agentline /send-messages`, `agentline /list-messages` | $0.02 per text, listing free |
 | `POST /api/tools/letter/preview`, `/letter/send` | `lob /letters/preview`, `lob /letters/send` | free, from $0.834 |
 | `POST /api/tools/email/preview`, `/email/send` | `agentmail /list-inboxes`, `agentmail /send-messages` | free, $0.001 per recipient |
+
+### Scout: who it calls, and only once
+
+- **Business lines only (SPEC §6).** `POST /scout` takes place ids, not phone numbers. The service dials the number that its own Google Maps lookup listed for that place, and refuses a place it has not listed (or listed without a US number) with `bad_request`. A number a business publishes on its Maps listing is a business line; a number typed into the request could be anyone's. The listed places live in process memory (newest 1000), so after a restart the web looks the businesses up again.
+- **No double calls.** Monid documents an `idempotency-key` header on `POST /v1/run` (the repeat gets the first request's run and no new charge; keys last 7 days per workspace). `POST /scout` requires a `requestId` (a UUID, new per attempt, the same when repeating it), and each call goes out with the key `scout:<requestId>:<placeId>`. A repeat while the first is still starting gets Monid's 409 `IDEMPOTENCY_KEY_IN_USE`, returned as `rate_limited` with `retryAfterSec: 1`; the same id with a different request is Monid's 422 `IDEMPOTENCY_KEY_REUSED`, returned as `bad_request`. The other billed routes (lookup, mission, SMS, letters, email) send no key yet.
+- **Short calls.** The scout brief tells the AgentLine persona to keep each call under 3 minutes and to end it without an answer after that. AgentLine has no documented call-length limit, so this is an instruction, not a hard stop; `POST /scout/stop` hangs a call up. It stops only AgentLine calls (it reads the run first), so it can never cancel a letter.
 
 The AgentLine number and the AgentMail inbox are the first ones the free `/list-numbers` and `/list-inboxes` return; provisioning them is a manual step in Monid ($2/month for a number, $1/month for an inbox). Every run sends a `maxCost` cap (0 for free tools), so a price change fails with `over_budget` instead of charging more. Errors come back as `{ error: { code, message, retryAfterSec? } }` with the codes in `packages/tools-api`.
 
@@ -42,7 +49,7 @@ Documented: the run envelope, statuses, error codes, cost fields, async 202 + po
 Guessed, to be confirmed by the probe's `inspect/*.json`:
 - Monid's input names for its own wrappers: AgentLine `fromNumberId`, `toNumber`, `greeting`, `instructions`, `body`, `numberId`, `limit`; Lob `to`/`from` with `address_line1`…`address_zip`, `file`, `color` (Lob's own names); AgentMail `inboxId`, `to[]`, `subject`, `text`; Reddit `timeframe: "month"`; Vaquill `limit`, `state` as a list with `"federal"`. The cards name `fromNumberId`, `numberId`, `callId`, `inboxId`, `mediaUrl`, `instructions`, `greeting`; the rest follow that camelCase pattern.
 - List outputs wrapped as `{ items: [...] }` (the shape of `GET /v1/resources`), AgentLine message fields in snake_case (`from_number`, `to_number`, `created_at`, `direction: inbound|outbound`), the Lob proof URL as `url`, and `cost.value` in `GET /v1/runs/{id}` being dollars.
-- Live call progress: Monid shows only the run status, so a scout tile is `dialing` / `live` / `done` / `failed`; hold and answered states are not visible.
+- Live call progress: Monid shows only the run status, so a scout tile is `dialing` / `live` / `done` / `failed`; hold and answered states are not visible. A stopped call is `failed` with outcome `stopped` (Monid may instead end it `COMPLETED` with the minutes it ran).
 
 The test fixtures in `test/fixtures/doc-derived/` follow these docs and guesses (each names its sources in `_docDerived`). Replace them with the probe's recordings.
 
