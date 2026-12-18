@@ -13,7 +13,9 @@ export type Brain = Pick<
   "openingLine" | "holdPhrase" | "hear" | "lineForTap" | "lineForSay" | "summaryFor" | "operatorReply"
 >;
 export type Session = ReturnType<typeof createSession>;
-type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; onEnd: () => void };
+/** LINE_PHONE=browser: the call rings on the /phone page of this service instead of going through Twilio. */
+export type BrowserLine = { ring(id: string, greeting: string): void; over(id: string): void };
+type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; browserLine?: BrowserLine; onEnd: () => void };
 type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
 type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
@@ -49,7 +51,7 @@ const parseJson = (data: unknown): unknown => {
   }
 };
 
-export function createSession(id: string, web: WebSocket, { brain, env, holdMs, onEnd }: Deps) {
+export function createSession(id: string, web: WebSocket, { brain, env, holdMs, browserLine, onEnd }: Deps) {
   let mission: Mission | undefined;
   let persona: Persona | undefined; // set in practice: no phone, the brain plays the operator
   let relay: WebSocket | undefined;
@@ -65,6 +67,10 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   const cards = new Map<string, Card>();
   const masked = new WeakSet<Turn>(); // turns that hide a secret: an interrupt must not write it back
   const spent = new Set<string>(); // cards whose tap became a line: a second tap (a double send) is ignored
+  // Browser line: what the phone page was told to say, in order, so it can ask for line n as audio. Unlike the
+  // transcript this holds a spoken secret unmasked: it lives only as long as the call.
+  const spoken: string[] = [];
+  const voiced: number[] = []; // how many times each of them was given out to be voiced
   // Turns from the other side are heard one at a time, so their events keep the order they were said in.
   let turns = Promise.resolve();
 
@@ -75,7 +81,9 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (web.readyState === web.OPEN) web.send(JSON.stringify(parsed.data));
   };
   const toRelay = (message: RelayOut) => {
-    if (relay && relay.readyState === relay.OPEN) relay.send(JSON.stringify(message));
+    if (!relay || relay.readyState !== relay.OPEN) return;
+    if (browserLine && message.type === "text") spoken.push(message.token);
+    relay.send(JSON.stringify(message));
   };
   const setState = (next: State) => {
     if (next !== state) emit({ type: "state", state: (state = next) });
@@ -183,6 +191,11 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     const { phone, ...m } = event.mission;
     mission = m;
     setState("dialing"); // until the brain hears a menu, hold music or a person
+    if (browserLine) {
+      answered = true; // no TwiML on this line: the phone page opens the relay when someone answers
+      spoken.push(brain.openingLine(mission)); // line 0: the page says the greeting itself
+      return browserLine.ring(id, spoken[0]!);
+    }
     const twilio = twilioEnv(env);
     if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
     try {
@@ -200,6 +213,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     toRelay({ type: "end" }); // nothing follows <Connect> in the TwiML, so Twilio hangs up
     // Still ringing (no relay yet): cancel it rather than let it ring into a call nobody steers.
     if (placed && !relay) hangUp(placed.twilio, placed.sid).catch((error) => console.error("call: hang-up failed", error.message));
+    browserLine?.over(id);
     if (reason) addFact(reason);
     setState("ended");
     if (mission) {
@@ -235,6 +249,15 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   web.on("close", () => void end());
 
   return {
+    /**
+     * Browser line: line `n` the phone page was told to say (0 is the greeting), to be voiced. Each time is a
+     * paid request to the voice service, so a line is given out twice at most, and a long one never.
+     */
+    spokenLine(n: number) {
+      const text = ended ? undefined : spoken[n];
+      if (!text || text.length > 600 || (voiced[n] = (voiced[n] ?? 0) + 1) > 2) return undefined;
+      return text;
+    },
     /** A live call that was answered (its TwiML fetched) and has no relay socket yet. */
     awaitsRelay: () => Boolean(mission && !persona && answered && !relay && !ended),
     twiml(twilio: TwilioEnv) {
@@ -259,6 +282,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
           const greeting = brain.openingLine(mission);
           transcript.push({ speaker: "line", text: greeting });
           emit({ type: "utterance", speaker: "line", text: greeting, final: true });
+          // On the browser line a person pressed Answer: there is no menu or hold music to wait out.
+          if (browserLine) setState("human");
         } else if (message.type === "prompt") {
           // Twilio's docs do not say whether the final prompt carries the whole turn or its tail: the two
           // lengths in the log tell (a partial longer than the final means a tail).

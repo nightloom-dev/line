@@ -32,7 +32,7 @@ Other modes:
 
 - **UI:** [OpenUI](https://www.openui.com). The model's answer becomes OpenUI Lang, rendered by the official React renderer with our own card components (Offer, InfoRequest, Choice, DeadEnd, Summary and more).
 - **Tools:** [Monid](https://monid.ai): business lookup (maps and places), leverage research (web and Reddit search), statutes (Vaquill), parallel scout calls and SMS (AgentLine), letters (Lob), email (AgentMail).
-- **Voice:** Twilio Programmable Voice with ConversationRelay: Twilio does speech-to-text, end of turn, barge-in and text-to-speech; the call service gets and sends text.
+- **Voice:** Twilio Programmable Voice with ConversationRelay: Twilio does speech-to-text, end of turn, barge-in and text-to-speech; the call service gets and sends text. For trying a call without a telephony account there is the browser line: the other side answers in a browser tab, and the browser does the speech.
 - **Brain:** Claude Haiku turns what the other side said into one card, and a tap into the line Line says. Taps never pass through a model. Your red lines are checked in code before any line is spoken.
 
 Details: [docs/SPEC.md](docs/SPEC.md). Map of the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Modules: [call](docs/modules/call.md), [brain](docs/modules/brain.md), [contract](docs/modules/contract.md).
@@ -41,13 +41,14 @@ Details: [docs/SPEC.md](docs/SPEC.md). Map of the code: [docs/ARCHITECTURE.md](d
 
 Working today:
 
+- **Steered call by voice, on the browser line:** the web starts a call, the other side answers in a browser tab on the same machine and talks. Each thing they say becomes a card, a tap becomes Line's next spoken sentence, a tap that crosses a red line is refused, hanging up gives a summary. No telephony account needed: the browser does speech recognition and the voice.
 - **Practice:** a whole steered call against an AI operator with a hidden lowest price, no phone needed: what the operator says becomes cards, a tap becomes Line's next sentence, and it will not say what crosses a red line.
 - **Screens:** mission, live call, summary and follow-up, scout table, text thread, bills.
 - **Tools service:** business lookup, leverage research, scout calls, SMS, email and letters through Monid.
 
 Built, not yet proven on a real phone line:
 
-- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card, a tap becomes Line's next sentence, hanging up gives a summary. The whole path runs in the tests against a stand-in for Twilio, and practice drives the same session code with the real model; the first real call waits for an upgraded Twilio account.
+- **The same call over a phone line:** Twilio places the call and ConversationRelay does the speech; the session code is the one the browser line runs. The whole path runs in the tests against a stand-in for Twilio. The first real call waits for a Twilio account that passed identity verification: Twilio keeps voice off until then.
 
 Not built yet: joining the call with your own voice. See the roadmap in [docs/modules/call.md](docs/modules/call.md).
 
@@ -62,9 +63,20 @@ npm run e2e                # Playwright
 
 Open `http://localhost:5281`. Without any keys the web plays a recorded sample call, so you can try the cards and taps straight away.
 
-### Run a live call
+### Talk to it: a call on the browser line
 
-1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. `CALL_TO` makes every call dial that number instead of the mission's (the sample missions use fictional numbers); `CALL_RECORD=1` records the call and logs its SID. A Twilio trial account cannot run a live call: it refuses the call's optional parameters, sends its requests without a signature and plays a test message instead of running the TwiML. Use an upgraded account, and accept the Predictive and Generative AI/ML Features Addendum in its Voice settings, which ConversationRelay needs.
+You play the business; Line calls you in a browser tab.
+
+1. In the root `.env` (names in `.env.example`) set `LINE_PHONE=browser` and the brain's model key, `ANTHROPIC_API_KEY`.
+2. `npm run dev`.
+3. In Chrome open `http://localhost:5303/phone` (the other end of the call) and `http://localhost:5281/?live` (Line) side by side. Put on headphones, so the microphone does not pick up Line's voice.
+4. Tap Call in Line, then Answer on the phone page and allow the microphone. Line says who is calling; answer as the business would ("I can offer seventy dollars a month with a two-year contract") and steer with the cards.
+
+The phone page hears with the browser's own speech recognition, which Chrome has; in a browser without it, or without a microphone, type what you say into its text box. Line speaks with the browser's voice, or with an ElevenLabs voice when `ELEVENLABS_API_KEY` is set.
+
+### Run a call over a phone line
+
+1. Fill the root `.env`: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key; leave `LINE_PHONE` empty. `CALL_TO` makes every call dial that number instead of the mission's (the sample missions use fictional numbers); `CALL_RECORD=1` records the call and logs its SID. A Twilio trial account cannot run a live call: it refuses the call's optional parameters, sends its requests without a signature and plays a test message instead of running the TwiML. Use an upgraded account whose compliance profile Twilio approved (until then it answers every voice request with "Primary compliance profile is not approved"), and accept the Predictive and Generative AI/ML Features Addendum in its Voice settings, which ConversationRelay needs.
 2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 

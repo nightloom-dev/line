@@ -28,7 +28,8 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
 services/call/             naezo     process 1: Twilio call over ConversationRelay (Twilio does STT, TTS,
                                      end of turn, barge-in; we get text), call state machine, DTMF, web
                                      socket for the live call, practice mode; hosts brain. index.ts (routes),
-                                     session.ts (one call), twilio.ts (REST, signature, TwiML).
+                                     session.ts (one call), twilio.ts (REST, signature, TwiML),
+                                     phone.html + voice.ts (the browser line: its page and Line's voice).
                                      docs/modules/call.md
 services/speech/           naezo     library: streaming STT with end of turn, streaming TTS, hold phrase, barge-in
 services/brain/            naezo     library: utterance → card (OpenUI Lang), tap → spoken line, red lines, disclosure,
