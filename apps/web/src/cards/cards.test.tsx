@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Card, propsOf } from "./Card";
-import { OfferProps, SummaryProps } from "./contract";
+import { OfferProps, SummaryProps } from "@line/contract";
 import { Gallery, samples } from "./Gallery";
 
 afterEach(cleanup);

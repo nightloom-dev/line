@@ -1,7 +1,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { LockKeyhole } from "lucide-react";
 import { useId, useState } from "react";
-import { InfoRequestProps } from "./contract";
+import { InfoRequestProps } from "@line/contract";
 import { useTap } from "./tap";
 
 export const InfoRequest = defineComponent({

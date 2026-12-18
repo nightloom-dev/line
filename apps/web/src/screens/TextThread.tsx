@@ -2,7 +2,7 @@ import type { SmsMessage } from "@line/tools-api";
 import { ArrowLeft, FlaskConical, MessageSquareText, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Card } from "../cards/Card";
-import type { Tap } from "../cards/contract";
+import type { Tap } from "@line/contract";
 import { ReceiptLine } from "../cards/Receipt";
 import { messageOf, orDemo, sameRequestOnRetry, type Tools } from "../tools/client";
 import { customer, type CallPlan, type Mission } from "./Mission";

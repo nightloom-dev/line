@@ -1,7 +1,5 @@
-// Call events and card props from the call contract (SPEC §4).
-// These move to packages/contract when it lands: the brain needs the same
-// schemas to write cards, and the web needs them to render.
-// Props are positional in OpenUI Lang, so their order here is the call order.
+// The call contract (SPEC §4): call events web ⇄ call service, and the card props the brain writes and the
+// web renders. Props are positional in OpenUI Lang, so their order here is the call order.
 import { z } from "zod";
 
 // `at`: milliseconds on the call's clock. The web only uses differences, so epoch or call-relative both work.
@@ -18,8 +16,41 @@ export const ServerEvent = z.discriminatedUnion("type", [
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
 
-/** web → server. `tap`: the user tapped a button on a card; `say`: free text fallback. */
-export const ClientEvent = z.discriminatedUnion("type", [
+/** What the call is for, as the brain reads it. `redLines`: the texts of the red lines the user kept on. */
+export const Mission = z.object({
+  goal: z.string(),
+  business: z.string(),
+  customer: z.string().describe("Who Line calls for; the opening line names them"),
+  target: z.number().optional().describe("Target monthly price in USD"),
+  redLines: z.array(z.string()),
+  facts: z.array(z.string()).describe("What the user already knows: plan, price, leverage"),
+});
+export type Mission = z.infer<typeof Mission>;
+
+/** The AI operator of a practice: a company with a hidden floor price. */
+export const Persona = z.object({
+  company: z.string(),
+  product: z.string(),
+  price: z.number().describe("Monthly price in USD the operator starts from"),
+  floor: z.number().describe("Lowest monthly price in USD the operator may agree to; never shown"),
+  style: z.string().describe('How the operator talks, e.g. "friendly but firm"'),
+});
+export type Persona = z.infer<typeof Persona>;
+
+/** E.164, e.g. +12125550147. */
+const phone = z.string().regex(/^\+[1-9]\d{6,14}$/, "phone must be E.164, e.g. +12125550147");
+
+/**
+ * web → server. `start` comes first on the socket: a live call to `mission.phone`, or a practice against
+ * an AI operator. `tap`: the user tapped a button on a card; `say`: free text fallback.
+ */
+export const ClientEvent = z.union([
+  z.object({ type: z.literal("start"), mission: Mission.extend({ phone }) }),
+  z.object({
+    type: z.literal("start"),
+    practice: Persona,
+    target: z.number().positive().optional().describe("The user's own target monthly price in USD: the counter buttons start there"),
+  }),
   z.object({ type: z.literal("tap"), cardId: z.string(), action: z.string(), value: z.union([z.string(), z.number()]).optional() }),
   z.object({ type: z.literal("say"), text: z.string() }),
   z.object({ type: z.literal("join") }),
@@ -27,6 +58,7 @@ export const ClientEvent = z.discriminatedUnion("type", [
 ]);
 export type ClientEvent = z.infer<typeof ClientEvent>;
 export type Tap = Extract<ClientEvent, { type: "tap" }>;
+export type Start = Extract<ClientEvent, { type: "start" }>;
 
 export const OfferProps = z.object({
   title: z.string().describe("Plan or deal as the agent named it"),

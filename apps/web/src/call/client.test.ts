@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "../cards/contract";
+import type { ServerEvent } from "@line/contract";
 import { connectCall, parseEvent, practiceLog, replayCall, sampleLogs } from "./client";
 
 const lines = (...events: object[]) => events.map((e) => JSON.stringify(e)).join("\n");
@@ -139,6 +139,7 @@ describe("connectCall", () => {
     readyState = 0;
     sent: string[] = [];
     onmessage: ((m: { data: string }) => void) | null = null;
+    onopen: (() => void) | null = null;
     constructor(public url: URL) {
       FakeSocket.last = this;
     }
@@ -148,10 +149,11 @@ describe("connectCall", () => {
     close() {}
   }
 
-  it("opens /ws/call/:id, passes valid lines on, drops the rest, sends JSON", () => {
+  it("opens /ws/call/:id, sends start first, passes valid lines on, drops the rest, sends JSON", () => {
     vi.stubGlobal("WebSocket", FakeSocket);
     const got: ServerEvent[] = [];
-    const call = connectCall("call 1", (e) => got.push(e));
+    const start = { type: "start", practice: { company: "Brightwave", product: "Internet 500", price: 89, floor: 55, style: "firm" } } as const;
+    const call = connectCall("call 1", start, (e) => got.push(e));
     const ws = FakeSocket.last;
     expect(ws.url.href).toBe(`ws://${location.host}/ws/call/call%201`);
 
@@ -162,7 +164,8 @@ describe("connectCall", () => {
 
     call.send({ type: "join" }); // not open yet: dropped with a warning
     ws.readyState = FakeSocket.OPEN;
+    ws.onopen!();
     call.send({ type: "tap", cardId: "c1", action: "accept" });
-    expect(ws.sent).toEqual(['{"type":"tap","cardId":"c1","action":"accept"}']);
+    expect(ws.sent).toEqual([JSON.stringify(start), '{"type":"tap","cardId":"c1","action":"accept"}']);
   });
 });

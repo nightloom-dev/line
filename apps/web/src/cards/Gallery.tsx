@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card } from "./Card";
-import type { Tap } from "./contract";
+import type { Tap } from "@line/contract";
 
 /** One sample card event per card, as the brain would send it. Tests and e2e use these too. */
 export const samples = [

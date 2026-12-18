@@ -3,7 +3,7 @@ import { Dumbbell, MessageSquareText, MessagesSquare, Phone, Radar, ReceiptText,
 import { useState } from "react";
 import type { z } from "zod";
 import type { SampleName } from "../call/client";
-import type { ReceiptProps } from "../cards/contract";
+import type { ReceiptProps } from "@line/contract";
 import { ReceiptLine } from "../cards/Receipt";
 
 type Receipt = z.infer<typeof ReceiptProps>;

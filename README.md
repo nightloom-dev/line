@@ -28,22 +28,41 @@ Other modes:
 - Sensitive values such as PINs are passed through once and never stored.
 - Every external lookup shows its source and its cost.
 
-## Stack (proposed)
+## Stack
 
-- **UI:** [OpenUI](https://www.openui.com) (OpenUI Lang streamed by the model, rendered by the official React renderer) with our own card components.
+- **UI:** [OpenUI](https://www.openui.com). The model's answer becomes OpenUI Lang, rendered by the official React renderer with our own card components (Offer, InfoRequest, Choice, DeadEnd, Summary and more).
 - **Tools:** [Monid](https://monid.ai): business lookup (maps and places), leverage research (web and Reddit search), statutes (Vaquill), parallel scout calls and SMS (AgentLine), letters (Lob), email (AgentMail).
-- **Voice:** Twilio Programmable Voice with Media Streams for the steered call, streaming speech-to-text with end-of-turn detection, streaming text-to-speech.
-- **Models:** a fast model for decision cards, a stronger model for the mission and the summary.
+- **Voice:** Twilio Programmable Voice with ConversationRelay: Twilio does speech-to-text, end of turn, barge-in and text-to-speech; the call service gets and sends text.
+- **Brain:** Claude Haiku turns what the other side said into one card, and a tap into the line Line says. Taps never pass through a model. Your red lines are checked in code before any line is spoken.
 
-Details: [docs/SPEC.md](docs/SPEC.md). Who builds what: [docs/TASKS.md](docs/TASKS.md).
+Details: [docs/SPEC.md](docs/SPEC.md). Map of the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Modules: [call](docs/modules/call.md), [brain](docs/modules/brain.md), [contract](docs/modules/contract.md).
 
 ## Status
 
-Early build. The web app shows the card library: each card rendered from sample OpenUI Lang, with the taps it sends.
+Working today:
+
+- **Steered live call:** the web starts a call, Twilio connects it, each thing the other side says becomes a card within a couple of seconds, a tap becomes Line's next sentence, hanging up gives a summary.
+- **Practice:** the same loop against an AI operator with a hidden lowest price, no phone needed.
+- **Screens:** mission, live call, summary and follow-up, scout table, text thread, bills.
+- **Tools service:** business lookup, leverage research, scout calls, SMS, email and letters through Monid.
+
+Not built yet: joining the call with your own voice. See the roadmap in [docs/modules/call.md](docs/modules/call.md).
+
+## Run it
 
 ```
 npm install
-npm run dev -w @line/web   # http://localhost:5281
+npm run dev                # the web (5281), services/call (5303) and services/tools (5302) together
 npm run check              # typecheck, unit tests, dependency rules
 npm run e2e                # Playwright
 ```
+
+Open `http://localhost:5281`. Without any keys the web plays a recorded sample call, so you can try the cards and taps straight away.
+
+### Run a live call
+
+1. Fill the root `.env` (names in `.env.example`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and the brain's model key. On a trial account set `CALL_TO` to your verified number; `CALL_RECORD=1` records the call and logs its SID.
+2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
+3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
+
+Details: [docs/modules/call.md](docs/modules/call.md).

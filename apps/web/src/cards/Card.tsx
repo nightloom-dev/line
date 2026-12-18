@@ -1,7 +1,7 @@
 import { createLibrary, createParser, Renderer } from "@openuidev/react-lang";
 import type { z } from "zod";
 import { Choice } from "./Choice";
-import type { Tap } from "./contract";
+import type { Tap } from "@line/contract";
 import { DeadEnd } from "./DeadEnd";
 import { FactList } from "./FactList";
 import { InfoRequest } from "./InfoRequest";

@@ -1,9 +1,9 @@
 import { ArrowLeft, Dumbbell, RotateCcw, Share2, Trophy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
-import { ofType, practiceLog, replayCall, type Call } from "../call/client";
-import { propsOf } from "../cards/Card";
-import { SummaryProps, type ClientEvent, type ServerEvent } from "../cards/contract";
+import { connectCall, ofType, practiceLog, replayCall, type Call } from "../call/client";
+import { Card, propsOf } from "../cards/Card";
+import { SummaryProps, type ClientEvent, type Persona, type ServerEvent } from "@line/contract";
 import { usd } from "../cards/Offer";
 import { Savings, savingOf } from "../cards/Summary";
 import { LiveCall, PracticeNote } from "./LiveCall";
@@ -76,10 +76,29 @@ function ResultCard({ result: r, children }: { result: PracticeResult; children:
   );
 }
 
-type Props = { speed?: number; onExit: () => void };
+/**
+ * The operator for a mission's plan: it starts at the plan's price and will not go below a floor the
+ * screen never shows (62% of the price).
+ */
+export const personaFor = (business: string, plan: { name: string; price: number }): Persona => ({
+  company: business,
+  product: plan.name,
+  price: plan.price,
+  floor: Math.round(plan.price * 0.62),
+  style: "friendly but firm",
+});
+
+type Props = {
+  speed?: number;
+  /** With a persona, practice against the AI operator on the call service; without one, the recording. */
+  persona?: Persona;
+  /** The mission's target price: the operator's offers get counter buttons from it. */
+  target?: number;
+  onExit: () => void;
+};
 
 /** Practice: the live-call screen against an AI operator with a hidden floor, then a result to share. */
-export function Practice({ speed = 1, onExit }: Props) {
+export function Practice({ speed = 1, persona, target, onExit }: Props) {
   const [round, setRound] = useState(0); // Practice again starts the next round
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const [moves, setMoves] = useState(0);
@@ -87,21 +106,47 @@ export function Practice({ speed = 1, onExit }: Props) {
   useEffect(() => {
     setEvents([]);
     setMoves(0);
-    // ponytail: a recorded practice plays until N6 (services/practice) lands: always the $89 internet bill,
-    // whatever the mission, and the same path whatever the user taps. Then this becomes connectCall on
-    // /ws/call/:id?practice=1 (ARCHITECTURE, flows), the operator bargains over the mission's plan and answers
-    // each tap, and its summary carries the real result.
-    const c = (call.current = replayCall(practiceLog, (e) => setEvents((all) => [...all, e]), speed));
+    const onEvent = (e: ServerEvent) => setEvents((all) => [...all, e]);
+    // With ?live the brain plays the operator over /ws/call/:id. ponytail: otherwise the recorded practice
+    // plays (always the $89 internet bill, the same path whatever the user taps), as it does in the e2e.
+    const c = (call.current = persona
+      ? connectCall(crypto.randomUUID(), { type: "start", practice: persona, target }, onEvent)
+      : replayCall(practiceLog, onEvent, speed));
     return () => c.close();
-  }, [round, speed]);
+  }, [round, speed, target, persona && JSON.stringify(persona)]); // the parent builds a new persona object each render
   const send = (event: ClientEvent) => {
     if (event.type === "tap") setMoves((n) => n + 1);
     call.current?.send(event);
   };
 
   const result = practiceResult(events, moves);
-  if (!result) return <LiveCall key={round} events={events} send={send} business="Practice operator" practice onExit={onExit} />;
-  return <Done result={result} onAgain={() => setRound((n) => n + 1)} onExit={onExit} />;
+  const summary = events.findLast(ofType("summary"));
+  const again = () => setRound((n) => n + 1);
+  if (result) return <Done result={result} onAgain={again} onExit={onExit} />;
+  // A summary without both prices (the operator never named a final one): show it as it is.
+  if (summary)
+    return (
+      <main className="screen">
+        <header className="screen-head">
+          <p className="eyebrow">Practice result</p>
+          <h1>No final price this time.</h1>
+        </header>
+        <div className="screen-body">
+          <section className="summary-main" aria-label="Outcome">
+            <Card cardId="summary" openui={summary.openui} onTap={() => {}} />
+            <div className="card-actions">
+              <button className="btn primary" onClick={again}>
+                <RotateCcw aria-hidden size={15} /> Practice again
+              </button>
+              <button className="btn" onClick={onExit}>
+                <ArrowLeft aria-hidden size={15} /> Back to mission
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  return <LiveCall key={round} events={events} send={send} business="Practice operator" practice onExit={onExit} />;
 }
 
 function Done({ result, onAgain, onExit }: { result: PracticeResult; onAgain: () => void; onExit: () => void }) {

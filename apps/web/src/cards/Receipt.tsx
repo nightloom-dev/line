@@ -1,7 +1,7 @@
 import { defineComponent } from "@openuidev/react-lang";
 import { ReceiptText } from "lucide-react";
 import type { z } from "zod";
-import { ReceiptProps } from "./contract";
+import { ReceiptProps } from "@line/contract";
 
 // Lookups often cost fractions of a cent: keep enough digits to show them.
 const cost = (usd: number) => (usd === 0 ? "free" : `$${usd >= 0.01 ? usd.toFixed(2) : usd.toPrecision(1)}`);

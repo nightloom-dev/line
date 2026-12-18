@@ -2,7 +2,7 @@ import { ArrowLeft, Dumbbell, FlaskConical, Hand, Hourglass, Mic, PhoneOff, User
 import { useEffect, useState } from "react";
 import { ofType, type EventOf } from "../call/client";
 import { Card } from "../cards/Card";
-import type { ClientEvent, ServerEvent, Tap } from "../cards/contract";
+import type { ClientEvent, ServerEvent, Tap } from "@line/contract";
 import { Facts } from "../cards/FactList";
 
 /** SPEC §5: if the user has not tapped within 3 s, Line says a hold phrase. */

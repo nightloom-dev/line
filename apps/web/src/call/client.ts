@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ServerEvent, type ClientEvent } from "../cards/contract";
+import { ServerEvent, type ClientEvent, type Start } from "@line/contract";
 import internetBill from "./samples/internet-bill.jsonl?raw";
 import practiceInternetBill from "./samples/practice-internet-bill.jsonl?raw";
 import stockCheck from "./samples/stock-check.jsonl?raw";
@@ -39,9 +39,10 @@ export function parseEvent(line: string): ServerEvent | null {
   return null;
 }
 
-/** Live call over `/ws/call/:id`: JSON lines in, contract events out. */
-export function connectCall(id: string, onEvent: OnEvent): Call {
+/** Live call over `/ws/call/:id`: sends `start` once the socket opens, then JSON lines in, contract events out. */
+export function connectCall(id: string, start: Start, onEvent: OnEvent): Call {
   const ws = new WebSocket(new URL(`/ws/call/${encodeURIComponent(id)}`, location.href.replace(/^http/, "ws")));
+  ws.onopen = () => ws.send(JSON.stringify(start));
   ws.onmessage = ({ data }) => {
     for (const line of String(data).split("\n")) {
       const event = line.trim() && parseEvent(line);
