@@ -58,6 +58,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let state: State | undefined;
   let ended = false;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let longestPartial = 0; // words in the longest partial prompt of the turn being heard
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
@@ -111,8 +112,16 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         emit({ type: "utterance", speaker: "agent", text, final: true });
         const before = [...transcript];
         transcript.push({ speaker: "agent", text });
-        const heard = await brain.hear(mission, before, text);
-        if (ended) return;
+        // A slow or failed answer from the model must not lose what the business said: a hold phrase covers
+        // one more try at the same words, with more time.
+        const m = mission;
+        const heard = await brain.hear(m, before, text).catch((error) => {
+          stall(error);
+          return brain.hear(m, before, text, true).catch((again) => {
+            console.error("call: the brain failed twice on one turn", again instanceof Error ? again.message : again);
+          });
+        });
+        if (ended || !heard) return;
         if (heard.state) setState(heard.state);
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
         const business = mission?.business;
@@ -203,7 +212,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (!mission || ended) return;
     if (event.type === "hangup") return void end();
     if (event.type === "say") return void steer(brain.lineForSay(mission, [...transcript], event.text));
-    if (event.type === "join") return addFact("Joining the call from the browser is not available yet");
+    if (event.type === "join") return; // not built yet: the button says so
     const card = cards.get(event.cardId);
     if (!card) return console.warn("call: a tap on an unknown card", event.cardId);
     if (spent.has(card.id)) return console.warn("call: a second tap on", card.id);
@@ -243,8 +252,17 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
           transcript.push({ speaker: "line", text: greeting });
           emit({ type: "utterance", speaker: "line", text: greeting, final: true });
         } else if (message.type === "prompt") {
-          if (message.last) turn(async () => message.voicePrompt);
-          else emit({ type: "utterance", speaker: "agent", text: message.voicePrompt, final: false });
+          // Twilio's docs do not say whether the final prompt carries the whole turn or its tail: the two
+          // lengths in the log tell (a partial longer than the final means a tail).
+          const words = message.voicePrompt.trim().split(/\s+/).length;
+          if (message.last) {
+            console.log(`call: heard a turn of ${words} words, longest partial ${longestPartial}`);
+            longestPartial = 0;
+            turn(async () => message.voicePrompt);
+          } else {
+            longestPartial = Math.max(longestPartial, words);
+            emit({ type: "utterance", speaker: "agent", text: message.voicePrompt, final: false });
+          }
         } else if (message.type === "interrupt") {
           // The other side cut Line off: the transcript keeps only what was heard.
           const cut = transcript.findLast((t) => t.speaker === "line");

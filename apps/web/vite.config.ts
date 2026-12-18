@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-const toolsPort = process.env.TOOLS_PORT ?? "5302";
-const callPort = process.env.CALL_PORT ?? "5303";
+const toolsPort = process.env.TOOLS_PORT || "5302";
+const callPort = process.env.CALL_PORT || "5303";
 
 export default defineConfig({
   plugins: [react()],

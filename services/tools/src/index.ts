@@ -108,6 +108,6 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 if (import.meta.main) {
-  const port = Number(process.env.TOOLS_PORT ?? 5302);
+  const port = Number(process.env.TOOLS_PORT || 5302);
   createToolsServer().listen(port, "127.0.0.1", () => console.log(`tools: http://127.0.0.1:${port}/api/tools`));
 }

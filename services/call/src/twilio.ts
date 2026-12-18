@@ -43,7 +43,8 @@ export async function placeCall(t: TwilioEnv, id: string, to: string): Promise<s
     Url: `${t.publicUrl}/twiml/${id}`,
     StatusCallback: `${t.publicUrl}/status/${id}`,
     TimeLimit: "1200", // 20 minutes at most, whatever happens to this service
-    ...(t.record && { Record: "true", RecordingChannels: "dual" }),
+    // Untrimmed, so the recording starts when the call does and lines up with what the screen showed.
+    ...(t.record && { Record: "true", RecordingChannels: "dual", Trim: "do-not-trim" }),
   });
   const { sid } = (await calls(t, "Calls.json", body)) as { sid: string };
   console.log(`call: placed ${sid}${t.record ? ", recording" : ""}`);
@@ -99,7 +100,9 @@ export function relayTwiml(t: TwilioEnv, id: string, greeting: string): string {
     `<?xml version="1.0" encoding="UTF-8"?><Response><Connect>` +
     // The greeting is the AI and recording disclosure (SPEC §6): the other side cannot talk it away.
     `<ConversationRelay url="${xml(url)}" welcomeGreeting="${xml(greeting)}" welcomeGreetingInterruptible="none" ` +
-    `dtmfDetection="true" partialPrompts="true"/>` +
+    // Since May 2025 Twilio reports nothing said over Line unless asked to; amounts like "$55" are read out
+    // as words only with text normalization on (the default voice is ElevenLabs).
+    `dtmfDetection="true" partialPrompts="true" reportInputDuringAgentSpeech="any" elevenlabsTextNormalization="on"/>` +
     `</Connect></Response>`
   );
 }

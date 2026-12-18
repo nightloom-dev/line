@@ -177,7 +177,7 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                   send({ type: "join" });
                 }}
               >
-                <Mic aria-hidden size={15} /> {joined ? "Joined" : "Join the call"}
+                <Mic aria-hidden size={15} /> {joined ? "Joining is not built yet" : "Join the call"}
               </button>
               <button className="btn primary" onClick={() => send({ type: "hangup" })}>
                 <PhoneOff aria-hidden size={15} /> Hang up
