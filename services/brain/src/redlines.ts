@@ -1,24 +1,31 @@
 // Red lines, checked in code on every line Line is about to say (the prompts carry them too).
 
-// A red line names a topic; a line crosses it when a sentence that is not a question takes the topic up
-// without a negation right before it ("no new contract", "without autopay" are fine).
+// A red line (the web's id like `no-contract`, or a label like "No new contract") names a topic. A sentence
+// crosses it when, after its negated mentions ("no new contract", "without autopay") are taken out, it still
+// takes the topic up. Only questions that ask for information ("Does it need a contract?") are exempt.
 // ponytail: keyword topics, not understanding; red lines outside these topics are enforced by the prompt only.
 const topics: { redLine: RegExp; topic: string }[] = [
-  { redLine: /contract|commitment/i, topic: String.raw`(?:contracts?|commitments?|term agreements?)` },
-  { redLine: /auto-?pay|automatic pay/i, topic: String.raw`(?:auto-?pay|automatic payments?)` },
-  { redLine: /bundle|add-?ons?/i, topic: String.raw`(?:bundles?|add-?ons?)` },
-  { redLine: /\b(?:order|purchase|buy)\b/i, topic: String.raw`(?:order|purchase|buy)` },
+  { redLine: /contract|commitment/i, topic: String.raw`(?:contracts?|commitments?|(?:term )?agreements?)` },
+  { redLine: /auto[- ]?pay|automatic pay/i, topic: String.raw`(?:auto[- ]?pay|automatic payments?)` },
+  { redLine: /bundle|add[- ]?ons?/i, topic: String.raw`(?:bundles?|add[- ]?ons?)` },
   {
-    redLine: /pay|card|bank/i,
-    topic: String.raw`(?:card number|credit card|debit card|cvv|cvc|security code|expiration date|routing number|bank account)`,
+    redLine: /\b(?:orders?|purchases?|buy)\b|hold[- ]only/i,
+    topic: String.raw`(?:order(?:ed|ing)?|purchas(?:e|ed|ing)|buy(?:ing)?|charge)`,
+  },
+  {
+    redLine: /(?<!auto[- ]?)pay|card|bank/i,
+    topic: String.raw`(?:card number|credit card|debit card|card on file|cvv|cvc|security code|expiration date|routing number|bank account|charge|pay(?:ing)? (?:for|now|today|over the phone))`,
   },
   { redLine: /ssn|social security/i, topic: String.raw`(?:ssn|social security)` },
 ];
-const negation = String.raw`\b(?:no|not|without|never|don't|do not|won't|decline|skip|avoid|instead of)\W+(?:[\w'-]+\W+){0,2}`;
+// "no new contract", "no-contract", "don't want a contract"; not "no problem, the contract", "don't mind a contract".
+const negation = String.raw`\b(?:no|not|without|never|don't|do not|won't|decline|skip|avoid|instead of)(?:\s+|-)(?!mind|problem|worries|issue|bad|matter)(?:[\w'-]+\s+){0,2}`;
+const asksInfo = /^\W*(?:does|do|is|are|was|will it|what|which|how|when|why)\b/i;
 
 const ssn = /\b\d{3}[- ]\d{2}[- ]\d{4}\b/;
 const longDigits = /\d(?:[ -]?\d){12,18}/g;
-const claimsHuman = /\b(?:i am|i'm)\s+(?:an?\s+)?(?:human|real person|person|not an? (?:ai|bot|robot|machine|assistant))\b/i;
+const claimsHuman =
+  /\b(?:i am|i'm)\s+(?:not\s+an?\s+(?:ai|a\.i\.|bot|robot|machine|assistant|computer|recording)|(?:an?\s+)?(?:real\s+|live\s+|actual\s+)?(?:human|person)(?:\s+being)?)\b/i;
 
 function luhn(digits: string): boolean {
   let sum = 0;
@@ -30,25 +37,32 @@ function luhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+/** Curly quotes as straight ones, so "I’m" and "don’t" read like "I'm" and "don't". */
+export const straight = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
 /**
  * Why Line must not say these texts, or undefined when they are fine. `texts` is the line itself plus what
- * saying it agrees to (an accepted offer's terms), so a short "That works." still carries the contract it accepts.
+ * saying it agrees to (an accepted offer's terms, the question a "yes" answers).
  * Never spoken whatever the red lines: an SSN, a payment card number, a claim to be human.
  */
 export function redLineHit(texts: string[], redLines: string[]): string | undefined {
-  for (const text of texts) {
+  for (const raw of texts) {
+    const text = straight(raw);
     if (ssn.test(text)) return "Line never says an SSN";
     if ([...text.matchAll(longDigits)].some(([m]) => luhn(m.replace(/\D/g, "")))) return "Line never says a payment card number";
     if (claimsHuman.test(text)) return "Line never claims to be human";
-    const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => !s.trim().endsWith("?"));
+    const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => !(s.trim().endsWith("?") && asksInfo.test(s)));
     for (const redLine of redLines) {
       for (const { redLine: names, topic } of topics) {
         if (!names.test(redLine.replace(/-/g, " "))) continue;
         const takes = new RegExp(String.raw`\b${topic}\b`, "i");
-        const refuses = new RegExp(negation + topic, "i");
-        if (sentences.some((s) => takes.test(s) && !refuses.test(s))) return `Red line: ${redLine}`;
+        const refused = new RegExp(negation + topic, "gi");
+        if (sentences.some((s) => takes.test(s.replace(refused, "")))) return `Red line: ${redLine}`;
       }
     }
   }
   return undefined;
 }
+
+/** True when a red line rules contracts out: then an accepted offer with an unknown contract carries the condition. */
+export const noContract = (redLines: string[]) => redLines.some((r) => topics[0]!.redLine.test(r));
