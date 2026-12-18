@@ -19,9 +19,13 @@ const name = params.get("sample") ?? "";
 const sample: SampleName = Object.hasOwn(sampleLogs, name) ? (name as SampleName) : "internet-bill";
 const speed = Number(params.get("speed")) || 1;
 const live = params.has("live");
-// Development only: made-up tools data (scout calls, texts, letter and email previews) when the tools
-// service is not running. Loaded on first use, and left out of production builds altogether.
-const loadDemo = import.meta.env.DEV ? () => import("../tools/demo").then((m) => m.demoTools(sample, speed)) : undefined;
+// Made-up tools data (scout calls, texts, letter and email previews) for when no tools service answers:
+// in development, and in the demo build (VITE_DEMO=1), a static page with no services behind it.
+// Loaded on first use, and left out of every other production build.
+const loadDemo =
+  import.meta.env.DEV || import.meta.env.VITE_DEMO === "1"
+    ? () => import("../tools/demo").then((m) => m.demoTools(sample, speed))
+    : undefined;
 
 type View =
   | { at: "mission" }
