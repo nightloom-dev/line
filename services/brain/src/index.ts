@@ -125,7 +125,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
 - press, step: when a phone menu lists options, the DTMF digits that lead toward the goal, and a step like "pressed 2 — billing". Else null.
 - facts: new concrete facts the business just stated (prices, dates, names, plan names, policies, confirmation numbers), each a short phrase. Skip known facts. [] if none.
 - card: a decision the customer must make now, else null.
-  Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". leverage: copy one known fact that helps get a lower price, or null.
+  Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". contract: true only when this price itself requires a contract, commitment or agreement; false when they say it needs none; null when they do not say. term and contract describe this price only: "The best I can do is $74, and with a two-year term I could go lower" is price 74, term null, contract null. leverage: copy one known fact that helps get a lower price, or null.
   InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
   DeadEnd: the business refuses or cannot help with the goal.
@@ -135,7 +135,7 @@ Use only what the business said and the known facts. Never invent numbers. No ac
 const plain = (s: string) => s.trim().replace(/[.\s]+$/, "").toLowerCase();
 
 /** A card from the model's slots, with an id unique per call; undefined (warned) when the slots are invalid. */
-function cardFrom(m: Mission, raw: unknown): Card | undefined {
+function cardFrom(m: Mission, raw: unknown, utterance = ""): Card | undefined {
   const parsed = ModelCard.safeParse(raw);
   if (!parsed.success) {
     console.warn(`brain: dropped a card the model wrote badly: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
@@ -147,6 +147,10 @@ function cardFrom(m: Mission, raw: unknown): Card | undefined {
     // Counters come from the user's target, not the model: the target and halfway to it.
     const t = m.target;
     props.counters = t != null && t < c.price ? [...new Set([t, Math.round((t + c.price) / 2)])].filter((x) => x < c.price) : null;
+    // "Contract" only when the business said so in as many words: the model also reads a promo's length or a
+    // "two-year term for a lower price" as one, and a wrong yes blocks Accept. Unknown is safe: under a
+    // no-contract red line Line then accepts only "as long as there's no new contract".
+    if (props.contract === true && utterance && !/\b(?:contracts?|commitments?|agreements?|commit|locked? in)\b/i.test(utterance)) props.contract = null;
     // Leverage only as one of the user's own facts says it.
     props.leverage = (c.leverage && m.facts.find((f) => plain(f) === plain(c.leverage!))) || null;
   }
@@ -176,7 +180,7 @@ export async function hear(m: Mission, transcript: Turn[], utterance: string): P
   if (typeof out.press === "string" && /^[0-9*#]{1,8}$/.test(out.press))
     heard.menu = { digits: out.press, step: typeof out.step === "string" && out.step ? out.step : `pressed ${out.press}` };
   if (out.card != null) {
-    const card = cardFrom(m, out.card);
+    const card = cardFrom(m, out.card, utterance);
     if (card) heard.card = card;
   }
   return heard;
