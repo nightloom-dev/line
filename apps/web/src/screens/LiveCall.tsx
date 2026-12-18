@@ -1,4 +1,4 @@
-import { ArrowLeft, Dumbbell, FlaskConical, Hand, Hourglass, Mic, PhoneOff, UserRound } from "lucide-react";
+import { ArrowLeft, Dumbbell, FlaskConical, Hand, Hourglass, Mic, PhoneOff, ShieldAlert, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ofType, type EventOf } from "../call/client";
 import { Card } from "../cards/Card";
@@ -91,6 +91,14 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
     const timer = setInterval(() => setHeldMs(Date.now() - since), 1000);
     return () => clearInterval(timer);
   }, [status]);
+
+  // A tap Line refused to say (a red line) or could not prepare: the card opens again, with the reason.
+  const refusals = events.filter(ofType("refused"));
+  const refusedWhy = Object.fromEntries(refusals.map((r) => [r.cardId, r.reason]));
+  const lastRefused = refusals.at(-1)?.cardId;
+  useEffect(() => {
+    if (lastRefused) setTapped(({ [lastRefused]: _, ...rest }) => rest);
+  }, [refusals.length, lastRefused]);
 
   const onTap = (tap: Tap) => {
     if (tap.cardId !== currentId) return;
@@ -202,6 +210,11 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                   {tapped[e.id] && (
                     <p className="call-note">
                       <Hand aria-hidden size={14} /> You tapped: {tapped[e.id]}
+                    </p>
+                  )}
+                  {e === current && refusedWhy[e.id] && (
+                    <p className="call-note refused" role="alert">
+                      <ShieldAlert aria-hidden size={14} /> Line won't say that. {refusedWhy[e.id]}
                     </p>
                   )}
                   {e === current && hinted === e.id && (

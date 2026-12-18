@@ -299,6 +299,10 @@
   flex: none;
   color: var(--accent);
 }
+.call-note.refused,
+.call-note.refused svg {
+  color: var(--warn);
+}
 
 .call-side {
   position: sticky;
