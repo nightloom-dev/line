@@ -140,9 +140,12 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     clearTimeout(holdTimer);
     const result = await line.catch((error) => void stall(error));
     if (!result || "refused" in result) spent.delete(cardId); // nothing was said: the card can be tapped again
-    if (!result || ended) return;
-    if ("refused" in result) addFact(result.refused);
-    else speak(result.text, secret ? { shown: "It's ••••" } : {});
+    if (ended) return;
+    // A tap that was not spoken opens its card again on the screen, with the reason; typed text has no card.
+    if (!result) return void (cardId && emit({ type: "refused", cardId, reason: "Line could not prepare that line. Tap again." }));
+    if (!("refused" in result)) return speak(result.text, secret ? { shown: "It's ••••" } : {});
+    if (cardId) emit({ type: "refused", cardId, reason: result.refused });
+    else addFact(result.refused);
   };
 
   const start = async (event: Start) => {

@@ -192,7 +192,7 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
   await web.until(has("card"));
 
   web.send({ type: "tap", cardId: "offer-65", action: "accept" });
-  await web.until((all) => all.filter((e) => e.type === "fact").length === 2);
+  await web.until(has("refused"));
   web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 });
   await relay.until(has("text"));
   web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 }); // a double tap: said once
@@ -214,7 +214,7 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
     "state:human",
     "fact",
     "card",
-    "fact", // the refused line, shown and not spoken
+    "refused", // the refused line: its reason is shown on the card, nothing is spoken
     "line", // the tap, spoken once
     "agent", // "press 1" outside a phone menu: shown, but no keypad
     "menu",
@@ -224,10 +224,9 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
   expect(web.got.every((e) => typeof e.at === "number")).toBe(true);
   expect(web.got.find((e) => e.type === "menu")).toMatchObject({ step: "pressed 2 — billing" });
   expect(web.got.find((e) => e.type === "card")).toMatchObject({ id: "offer-65", openui: 'root = Offer("Internet 500", 65)' });
-  expect(web.got.filter((e) => e.type === "fact").map((e) => e.type === "fact" && e.text)).toEqual([
-    "Offer: $65/mo",
-    "Accepting needs a new contract, which is a red line",
-  ]);
+  expect(web.got.filter((e) => e.type === "fact").map((e) => e.type === "fact" && e.text)).toEqual(["Offer: $65/mo"]);
+  // The refusal names its card, so the screen opens that card again with the reason.
+  expect(web.got.find((e) => e.type === "refused")).toMatchObject({ cardId: "offer-65", reason: "Accepting needs a new contract, which is a red line" });
   expect(web.got.at(-1)).toMatchObject({ type: "summary", openui: expect.stringContaining("Summary(") });
   // The relay heard the digits, the tap's line and the hang-up; never the refused line, never our events.
   expect(relay.got).toEqual([

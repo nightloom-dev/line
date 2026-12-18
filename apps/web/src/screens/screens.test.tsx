@@ -123,6 +123,19 @@ describe("LiveCall", () => {
     expect(document.body.textContent).not.toContain("4321");
   });
 
+  it("a tap Line refuses opens the card again, with the reason", async () => {
+    const send = vi.fn();
+    const card: ServerEvent = { type: "card", id: "offer-9", openui: 'root = Offer("Internet 500", 80, "24 months", true, null, [55, 68])', at: 1 };
+    const { rerender } = render(<LiveCall events={[card]} send={send} {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept $80" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Counter $55" }).matches(":disabled")).toBe(true);
+    const refused: ServerEvent = { type: "refused", cardId: "offer-9", reason: "Red line: No new contract", at: 2 };
+    rerender(<LiveCall events={[card, refused]} send={send} {...props} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Line won't say that. Red line: No new contract");
+    fireEvent.click(screen.getByRole("button", { name: "Counter $55" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "tap", cardId: "offer-9", action: "counter", value: 55 });
+  });
+
   it("says plainly when a sample plays instead of a real call", async () => {
     const { rerender } = render(<LiveCall events={sample("stock-check", (e) => e.type === "card")} send={() => {}} {...props} sample />);
     expect(screen.getByRole("note").textContent).toMatch(/^Sample call · nothing is dialed\./);

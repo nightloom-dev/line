@@ -12,6 +12,8 @@ export const ServerEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("utterance"), speaker: z.enum(["agent", "line"]), text: z.string(), final: z.boolean(), at }),
   z.object({ type: z.literal("fact"), id: z.string(), text: z.string(), at }),
   z.object({ type: z.literal("card"), id: z.string(), openui: z.string(), expiresAt: at.optional(), at }),
+  // Line will not say what a tap on this card asked for (a red line), or could not: the card is open again.
+  z.object({ type: z.literal("refused"), cardId: z.string(), reason: z.string(), at }),
   z.object({ type: z.literal("summary"), openui: z.string(), at }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
