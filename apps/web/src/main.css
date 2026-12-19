@@ -1,34 +1,82 @@
-/* Design tokens: dark, neutral with a trace of the accent hue, one accent. Green and yellow are statuses only. */
+/*
+ * Tokens and the page. Dark, warm near-black neutrals; one accent, a muted orange, kept for the line
+ * itself and for what is yours to decide. Green, yellow and red are statuses only.
+ * What holds content is set apart by a hairline and by space; what is operated is a capsule; type gets
+ * lighter as it gets larger. Labels are small capitals in the monospace, set narrower than drawn.
+ */
+@import "@fontsource-variable/geologica/index.css";
+@import "@fontsource-variable/martian-mono/wdth.css";
+
 :root {
-  --bg: oklch(0.165 0.006 45);
-  --surface: oklch(0.205 0.008 45);
-  --surface-2: oklch(0.25 0.009 45);
-  --line: oklch(0.32 0.01 45);
-  --text: oklch(0.96 0.004 45);
-  --muted: oklch(0.72 0.012 45);
-  --faint: oklch(0.56 0.012 45);
-  --accent: oklch(0.75 0.16 45);
-  --accent-ink: oklch(0.2 0.04 45);
-  --ok: oklch(0.79 0.14 155);
-  --warn: oklch(0.85 0.13 85);
-  --radius: 14px;
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: oklch(0.16 0.005 60);
+  --surface: oklch(0.19 0.006 60);
+  --raised: oklch(0.225 0.007 60);
+  --hover: oklch(0.255 0.008 60);
+  --rule: oklch(0.3 0.008 60);
+  --rule-strong: oklch(0.52 0.01 60);
+  --control: oklch(0.6 0.01 60);
+  --text: oklch(0.955 0.004 70);
+  --muted: oklch(0.76 0.008 70);
+  --faint: oklch(0.66 0.008 70);
+  --disabled: oklch(0.5 0.008 70);
+  --accent: oklch(0.72 0.14 50);
+  --accent-fill: oklch(0.67 0.135 47);
+  --accent-ink: oklch(0.17 0.02 50);
+  --accent-tint: oklch(0.72 0.14 50 / 0.1);
+  --ok: oklch(0.8 0.1 155);
+  --warn: oklch(0.85 0.12 85);
+  --bad: oklch(0.72 0.14 20);
+  --bad-tint: oklch(0.72 0.14 20 / 0.1);
+
+  --sans: "Geologica Variable", system-ui, sans-serif;
+  --mono: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: 2px;
+  --gutter: 1rem;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 
   color-scheme: dark;
   background: var(--bg);
   color: var(--text);
-  font-family: "Geist Variable", system-ui, sans-serif;
-  font-size: 15px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 330;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+@media (min-width: 37.5em) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+@media (min-width: 60em) {
+  :root {
+    --gutter: 2rem;
+  }
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
 }
-
+/* Full-bleed rules reach past the column; the page never scrolls sideways for them. */
+#root {
+  overflow-x: clip;
+}
+b,
+strong {
+  font-weight: 480;
+}
 ::selection {
-  background: color-mix(in oklch, var(--accent) 35%, transparent);
+  background: oklch(0.72 0.14 50 / 0.3);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -40,73 +88,392 @@ body {
   }
 }
 
-/* ---------- page: heading, the call as a line ---------- */
+/* A small label over a figure or a group: capitals in the monospace. */
+.label,
+.eyebrow,
+.card-head,
+.section-title {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  font-weight: 400;
+  line-height: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Read by assistive tech, not shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- the top bar ---------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 3.5rem;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--rule);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 420;
+  letter-spacing: -0.01em;
+}
+.brand svg {
+  color: var(--accent);
+}
+.topbar .label {
+  margin-left: auto;
+}
+
+/* ---------- page ---------- */
 
 .screen {
-  max-width: 1080px;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 64px 24px 96px;
+  padding: 2.5rem var(--gutter) 6rem;
 }
+@media (min-width: 60em) {
+  .screen {
+    padding-top: 4rem;
+  }
+}
+
+/* The line over the title: a label behind a stroke. */
+.eyebrow {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.eyebrow::before {
+  content: "";
+  flex: none;
+  width: 2rem;
+  height: 1px;
+  margin-top: 0.5rem;
+  background: var(--text);
+}
+
+/* Two sentences: the first in the ink, the second a step back. */
 .screen-head h1 {
-  max-width: 22ch;
-  margin: 0 0 14px;
-  font-size: clamp(34px, 5vw, 54px);
-  font-weight: 640;
-  line-height: 1.04;
+  max-width: 24ch;
+  margin: 1.25rem 0 0;
+  font-size: clamp(2.375rem, 1.5rem + 3.2vw, 4rem);
+  font-weight: 300;
+  line-height: 1.06;
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
 .screen-head h1 em {
   font-style: normal;
-  color: var(--accent);
+  color: var(--muted);
 }
-.screen-head p {
+.screen-head > p:not(.eyebrow) {
   max-width: 62ch;
-  margin: 0;
+  margin: 1.25rem 0 0;
+  font-size: 1.0625rem;
   color: var(--muted);
 }
 
-/* The motif: a call is a line, and a pulse travels along it. */
+/* Between the head and the body: one hairline. */
 .signal {
-  position: relative;
-  height: 1px;
-  margin: 36px 0 44px;
-  background: var(--line);
-  overflow: hidden;
-}
-.signal::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 -160px;
-  width: 160px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: travel 3.2s linear infinite;
-}
-@keyframes travel {
-  to {
-    left: 100%;
-  }
+  height: 3rem;
 }
 
 .screen-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 40px;
+  gap: 3rem;
   align-items: start;
 }
-@media (max-width: 900px) {
+@media (min-width: 50em) {
   .screen-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 2.5rem;
+  }
+}
+@media (min-width: 72em) {
+  .screen-body {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 5rem;
   }
 }
 
-/* The same line, vertical: each card hangs off the call at the moment it arrived. */
+/* ---------- the stage: you, the business, and the line between ---------- */
+
+.stage {
+  margin: 0 0 2.5rem;
+}
+/* Before the call, on the Mission: the two parties, on a screen wide enough to spare the room. */
+.stage[data-state="ready"] {
+  display: none;
+  margin: 2.5rem 0 -1rem;
+}
+.stage[data-state="ready"] .stage-band {
+  height: 8.5rem;
+}
+.stage[data-state="ready"] .stage-parties {
+  height: 3.25rem;
+}
+@media (min-width: 40em) {
+  .stage[data-state="ready"] {
+    display: block;
+  }
+}
+.stage[data-state="ready"] .stage-caption {
+  min-height: 0;
+}
+.stage-caption {
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 10px;
+  max-width: 44rem;
+  min-height: 5.5rem;
+  margin: 0 auto;
+  text-align: center;
+}
+.stage-caption .label:empty {
+  display: none;
+}
+.stage-words {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(1.0625rem, 0.9rem + 0.8vw, 1.5rem);
+  font-weight: 320;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  animation: rise 300ms var(--ease) both;
+}
+.stage[data-state="line"] .stage-caption .label,
+.stage[data-state="you"] .stage-caption .label {
+  color: var(--accent);
+}
+
+.stage-band {
+  position: relative;
+  height: 7.5rem;
+  margin-top: 1rem;
+  /* The field fades out at its ends instead of stopping at an edge. */
+  mask-image:
+    linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent);
+  mask-composite: intersect;
+}
+@media (min-width: 40em) {
+  .stage-band {
+    height: 11rem;
+  }
+}
+.stage-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.stage-field.wide {
+  display: none;
+}
+@media (min-width: 40em) {
+  .stage-field.wide {
+    display: block;
+  }
+  .stage-field.narrow {
+    display: none;
+  }
+}
+.stage-field path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.stage-field .around path {
+  stroke: var(--text);
+  stroke-opacity: 0.15;
+  stroke-width: 1;
+}
+.stage-field .joins path {
+  stroke: var(--accent);
+  stroke-opacity: 0.42;
+  stroke-width: 1;
+  transition: stroke 400ms, stroke-opacity 400ms;
+}
+.stage-field .pulses path {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 5 95;
+  stroke-dashoffset: 100;
+  animation: run 2.2s linear infinite;
+}
+@keyframes run {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* A pulse runs from whoever is speaking: the lines are drawn from you to the business. */
+.stage:is([data-state="agent"], [data-state="menu"]) .pulses path {
+  animation-direction: reverse;
+}
+.stage[data-state="menu"] .pulses,
+.stage[data-state="dialing"] .pulses {
+  opacity: 0.55;
+}
+.stage:is([data-state="dialing"], [data-state="ready"]) .pulses path {
+  animation-duration: 3.4s;
+}
+.stage[data-state="ready"] .pulses {
+  opacity: 0.4;
+}
+.stage[data-state="ready"] .joins path {
+  stroke-opacity: 0.26;
+}
+.stage:is([data-state="hold"], [data-state="you"], [data-state="ended"]) .pulses {
+  display: none;
+}
+.stage:is([data-state="dialing"], [data-state="hold"], [data-state="ended"]) .joins path {
+  stroke: var(--text);
+  stroke-opacity: 0.16;
+}
+.stage[data-state="you"] .joins path {
+  stroke-opacity: 0.7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-field .pulses {
+    display: none;
+  }
+}
+
+.node {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  background: var(--bg);
+  border: 1px solid var(--text);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.node::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  background: var(--text);
+  border-radius: 50%;
+}
+.node.you {
+  left: 20%;
+  border-color: var(--accent);
+}
+.node.you::after {
+  background: var(--accent);
+}
+.node.them {
+  left: 80%;
+}
+.stage:is([data-state="line"], [data-state="you"]) .node.you,
+.stage:is([data-state="agent"], [data-state="menu"]) .node.them {
+  animation: ring 1.6s var(--ease) infinite;
+}
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 0 oklch(0.72 0.14 50 / 0.45);
+  }
+  to {
+    box-shadow: 0 0 0 12px oklch(0.72 0.14 50 / 0);
+  }
+}
+.stage[data-state="ended"] .node {
+  border-color: var(--faint);
+}
+.stage[data-state="ended"] .node::after {
+  background: var(--faint);
+}
+
+.stage-parties {
+  position: relative;
+  height: 4.75rem;
+  margin-top: 4px;
+}
+.party {
+  position: absolute;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  width: 11rem;
+  margin: 0;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.party.you {
+  left: 20%;
+}
+.party.them {
+  left: 80%;
+}
+@media (max-width: 30em) {
+  .party {
+    width: 9rem;
+  }
+  .party.you {
+    left: max(20%, 4.5rem);
+  }
+  .party.them {
+    left: min(80%, calc(100% - 4.5rem));
+  }
+}
+.party b {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 420;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.party span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.party em {
+  min-height: 1rem;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-stretch: 87.5%;
+  font-style: normal;
+  line-height: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.party.them em {
+  color: var(--text);
+}
+
+/* ---------- the transcript: the same line, running down ---------- */
+
 .line {
   position: relative;
   display: grid;
-  gap: 32px;
+  gap: 28px;
   margin: 0;
-  padding: 0 0 0 32px;
+  padding: 0 0 0 28px;
   list-style: none;
 }
 .line::before {
@@ -114,52 +481,49 @@ body {
   position: absolute;
   top: 8px;
   bottom: 8px;
-  left: 6px;
+  left: 4px;
   width: 1px;
-  background: var(--line);
+  background: var(--rule);
 }
 .line > li {
   position: relative;
   display: grid;
-  gap: 10px;
-  max-width: 560px;
+  gap: 8px;
+  min-width: 0;
 }
 .line > li::before {
   content: "";
   position: absolute;
-  top: 5px;
-  left: -32px;
-  box-sizing: border-box;
-  width: 13px;
-  height: 13px;
+  top: 4px;
+  left: -28px;
+  width: 9px;
+  height: 9px;
   background: var(--bg);
-  border: 2px solid var(--accent);
+  border: 1px solid var(--control);
   border-radius: 50%;
-}
-.line > li:last-child::before {
-  background: var(--accent);
-  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 60%, transparent);
-  animation: live 1.8s ease-out infinite;
-}
-@keyframes live {
-  to {
-    box-shadow: 0 0 0 10px transparent;
-  }
 }
 
 .item-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--faint);
+  gap: 4px 12px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  line-height: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .item-meta time {
-  font-weight: 560;
-  color: var(--muted);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.item-meta span {
-  font-family: var(--mono);
-  font-size: 12px;
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }

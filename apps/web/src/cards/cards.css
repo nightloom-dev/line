@@ -1,106 +1,155 @@
-/* ---------- cards ---------- */
+/* ---------- cards ----------
+ * A card is set apart by a hairline over it and by space. The cards a call asks you to decide on (offer,
+ * info request, choice, dead end) are the one thing on a screen you operate: they get a quiet panel. */
 
 .card {
   display: grid;
+  align-content: start;
   gap: 14px;
-  padding: 18px 18px 16px;
+  min-width: 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--rule-strong);
+  animation: rise 320ms var(--ease) both;
+}
+.card:is([data-kind="offer"], [data-kind="info"], [data-kind="choice"], [data-kind="deadend"]) {
+  gap: 16px;
+  padding: 20px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
-  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (min-width: 37.5em) {
+  .card:is([data-kind="offer"], [data-kind="info"], [data-kind="choice"], [data-kind="deadend"]) {
+    padding: 24px;
+  }
 }
 
 .card-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 .card-head svg {
-  color: var(--accent);
+  flex: none;
+  color: var(--muted);
 }
 
 .card-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 560;
+  font-size: 1.1875rem;
+  font-weight: 380;
   line-height: 1.35;
+  letter-spacing: -0.01em;
   text-wrap: pretty;
-}
-blockquote.card-title {
-  color: var(--text);
 }
 blockquote.card-title::before {
   content: "“";
-  color: var(--faint);
 }
 blockquote.card-title::after {
   content: "”";
-  color: var(--faint);
 }
 
 .card-note {
   margin: 0;
-  font-size: 13px;
-  color: var(--faint);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
 }
 
 .card-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 2px;
+  align-items: center;
+  gap: 10px 12px;
 }
 .card-actions.stack {
   flex-direction: column;
   align-items: stretch;
 }
 
-/* ---------- buttons ---------- */
+/* ---------- buttons: what is operated is a capsule ----------
+ * The one main action is filled with the ink and warms to the accent under the pointer; the rest are the
+ * capsule's outline; a quiet action is its words, underlined. */
 
 .btn,
 .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
   font: inherit;
-  font-size: 14px;
-  font-weight: 540;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.25rem;
   color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid var(--control);
+  border-radius: 999px;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
+  text-wrap: balance;
   transition:
-    background-color 120ms,
-    border-color 120ms,
-    color 120ms,
-    transform 80ms;
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease),
+    color 120ms var(--ease);
 }
 .btn {
-  padding: 9px 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  white-space: nowrap;
 }
-.btn:hover:not(:disabled) {
-  border-color: color-mix(in oklch, var(--accent) 55%, var(--line));
+.btn svg,
+.chip svg {
+  flex: none;
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-ink);
+  color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
 }
-.btn.primary:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--accent) 86%, white);
+.btn.danger {
+  color: var(--bg);
+  background: var(--bad);
+  border-color: var(--bad);
+}
+/* Hover only where there is a pointer: on a touch screen it would stick to the button just tapped. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled),
+  .chip:hover:not(:disabled) {
+    color: var(--bg);
+    background: var(--text);
+    border-color: var(--text);
+  }
+  .btn.primary:hover:not(:disabled) {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .btn.danger:hover:not(:disabled) {
+    color: var(--bg);
+    background: oklch(0.79 0.12 20);
+    border-color: oklch(0.79 0.12 20);
+  }
 }
 .btn.ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
+  min-height: 2.75rem;
+  padding: 0 2px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
 }
 .btn.ghost:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--line);
+  background: none;
+  text-decoration-color: currentcolor;
 }
 .btn:active:not(:disabled),
 .chip:active:not(:disabled) {
@@ -108,115 +157,185 @@ blockquote.card-title::after {
 }
 .btn:disabled,
 .chip:disabled {
-  opacity: 0.4;
+  color: var(--disabled);
+  background: transparent;
+  border-color: var(--rule);
   cursor: not-allowed;
 }
-.btn:focus-visible,
-.chip:focus-visible,
-.info-input:focus-visible,
-.link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.btn.primary:disabled {
+  background: var(--raised);
+}
+.btn.ghost:disabled {
+  text-decoration-color: var(--rule);
+}
+
+/* What you tapped stays marked on the card: a check on the accent. A tap Line refused is struck out. */
+.btn[data-picked],
+.chip[data-picked] {
+  gap: 10px;
+}
+.btn[data-picked]::before,
+.chip[data-picked]::before {
+  content: "";
+  flex: none;
+}
+.btn[data-picked="picked"],
+.btn[data-picked="picked"]:disabled,
+.chip[data-picked="picked"],
+.chip[data-picked="picked"]:disabled {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  text-decoration: none;
+  padding: 0 1.25rem;
+}
+.btn[data-picked="picked"]::before,
+.chip[data-picked="picked"]::before {
+  width: 0.7em;
+  height: 0.38em;
+  margin-top: -0.2em;
+  border-bottom: 2px solid currentcolor;
+  border-left: 2px solid currentcolor;
+  transform: rotate(-45deg);
+}
+.btn[data-picked="refused"],
+.chip[data-picked="refused"] {
+  color: var(--bad);
+  background: var(--bad-tint);
+  border-color: var(--bad);
+  text-decoration: line-through;
+  text-decoration-color: currentcolor;
+}
+@media (hover: hover) {
+  .btn[data-picked="refused"]:hover:not(:disabled),
+  .chip[data-picked="refused"]:hover:not(:disabled) {
+    color: var(--bg);
+    background: var(--bad);
+    border-color: var(--bad);
+  }
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-}
-.chip {
-  padding: 8px 14px;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.chip:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  gap: 10px;
 }
 
 /* ---------- Offer ---------- */
 
 .offer-price {
-  margin: -4px 0 0;
-  font-size: 48px;
-  font-weight: 640;
+  margin: -6px 0 0;
+  font-size: clamp(3rem, 2.4rem + 2.4vw, 4rem);
+  font-weight: 280;
   line-height: 1;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
 }
 .offer-price span {
-  margin-left: 4px;
-  font-size: 16px;
-  font-weight: 500;
+  margin-left: 6px;
+  font-size: 1rem;
+  font-weight: 330;
   letter-spacing: 0;
   color: var(--muted);
 }
 .offer-terms {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 18px;
   margin: 0;
   padding: 0;
   list-style: none;
+  font-size: 0.9375rem;
 }
 .offer-terms li {
-  padding: 3px 10px;
-  font-size: 13px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.offer-terms li[data-tone="ok"] {
-  color: var(--ok);
-  background: color-mix(in oklch, var(--ok) 12%, transparent);
+.offer-terms li::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--faint);
+  border-radius: 50%;
+}
+.offer-terms li[data-tone="ok"]::before {
+  background: var(--ok);
 }
 .offer-terms li[data-tone="warn"] {
   color: var(--warn);
-  background: color-mix(in oklch, var(--warn) 12%, transparent);
+}
+.offer-terms li[data-tone="warn"]::before {
+  background: var(--warn);
 }
 .offer-leverage {
   margin: 0;
-  padding: 10px 12px;
-  font-size: 14px;
-  background: color-mix(in oklch, var(--accent) 8%, transparent);
-  border-left: 2px solid var(--accent);
-  border-radius: 0 8px 8px 0;
+  padding: 2px 0 2px 14px;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  border-left: 1px solid var(--accent);
+}
+/* Accept leads, the counters follow, the questions are quiet. */
+[data-kind="offer"] .card-actions {
+  padding-top: 4px;
+}
+[data-kind="offer"] .card-actions .btn.primary {
+  min-height: 3rem;
+  padding: 0 1.75rem;
+  font-size: 1rem;
+}
+@media (max-width: 37.5em) {
+  [data-kind="offer"] .card-actions .btn.primary,
+  [data-kind="info"] .card-actions .btn.primary {
+    flex: 1 1 100%;
+  }
+  [data-kind="offer"] .card-actions .btn:not(.primary, .ghost) {
+    flex: 1 1 0;
+  }
+}
+
+@media (min-width: 37.5em) {
+  [data-kind="deadend"] .card-actions.stack {
+    align-items: flex-start;
+  }
 }
 
 /* ---------- InfoRequest ---------- */
 
 .info-form {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 .info-input {
-  box-sizing: border-box;
   width: 100%;
-  padding: 10px 14px;
-  font: inherit;
-  font-size: 26px;
-  letter-spacing: 0.45em;
+  min-height: 3.25rem;
+  padding: 8px 16px;
+  font-family: var(--mono);
+  font-size: 1.5rem;
+  letter-spacing: 0.4em;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
 }
 
 /* ---------- FactList ---------- */
 
 .facts {
   display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .facts li {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: baseline;
-  animation: rise 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  animation: rise 280ms var(--ease) both;
+}
+.facts li:last-child {
+  border-bottom: 0;
 }
 .facts svg {
   flex: none;
@@ -224,68 +343,70 @@ blockquote.card-title::after {
   transform: translateY(2px);
 }
 
-/* ---------- Receipt ---------- */
+/* ---------- Receipt: where a figure came from and what it cost ---------- */
 
 .receipt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  font-size: 13px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-stretch: 87.5%;
+  line-height: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
-  border: 1px dashed var(--line);
-  border-radius: 10px;
   font-variant-numeric: tabular-nums;
-  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.receipt-detail {
-  color: var(--faint);
+.receipt svg {
+  align-self: start;
 }
 .receipt-detail::before {
-  content: "·";
-  margin-right: 8px;
+  content: " · ";
 }
 .receipt-cost {
-  margin-left: auto;
-  font-weight: 560;
   color: var(--text);
 }
 
 /* ---------- Summary ---------- */
 
+[data-kind="summary"] .card-title {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  font-weight: 320;
+}
 .savings {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  padding: 6px 0 4px;
 }
 .savings-figure {
   margin: 0;
-  font-size: 44px;
-  font-weight: 640;
+  font-size: clamp(3.25rem, 2.4rem + 3.4vw, 5rem);
+  font-weight: 260;
   line-height: 1;
-  letter-spacing: -0.035em;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.055em;
 }
 .savings-figure span {
-  margin-left: 6px;
-  font-size: 15px;
-  font-weight: 500;
+  margin-left: 10px;
+  font-size: 1rem;
+  font-weight: 330;
   letter-spacing: 0;
   color: var(--muted);
 }
-/* The whole bar is the old price; the neutral part is what is still paid, the accent part is saved. */
+/* The whole bar is the old price: the hatched part is what is still paid, the accent part is saved. */
 .savings-bar {
-  height: 10px;
-  overflow: hidden;
-  background: var(--accent);
-  border-radius: 999px;
+  display: flex;
+  height: 14px;
+  background: var(--accent-fill);
+  border-radius: 1px;
 }
 .savings-bar span {
   display: block;
   height: 100%;
-  background: color-mix(in oklch, var(--faint) 55%, var(--surface));
-  box-shadow: inset -2px 0 0 var(--surface);
-  animation: fill 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  background: repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px 5px);
+  border-right: 2px solid var(--bg);
+  animation: fill 900ms var(--ease) both;
 }
 @keyframes fill {
   from {
@@ -296,102 +417,114 @@ blockquote.card-title::after {
   display: flex;
   justify-content: space-between;
   margin: 0;
-  font-size: 13px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .summary-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
+  gap: 14px 40px;
   margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--rule);
 }
 .summary-facts dt {
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 .summary-facts dd {
-  margin: 2px 0 0;
-  font-size: 16px;
-  font-weight: 540;
+  margin: 4px 0 0;
+  font-size: 1.0625rem;
+  font-weight: 400;
 }
 .mono {
   font-family: var(--mono);
+  font-stretch: 87.5%;
   letter-spacing: 0.04em;
 }
-.btn svg {
-  vertical-align: -2px;
-  margin-right: 4px;
-}
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* ---------- Gallery (dev page) ---------- */
+/* ---------- links that read as text ---------- */
 
 .link {
-  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 2.75rem;
   padding: 0;
   font: inherit;
-  color: var(--muted);
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
   background: none;
   border: 0;
   cursor: pointer;
 }
 .link:hover:not(:disabled) {
-  color: var(--accent);
+  text-decoration-color: currentcolor;
 }
 .link:disabled {
-  opacity: 0.5;
+  color: var(--disabled);
+  cursor: default;
 }
 
+/* ---------- Gallery (dev page) ---------- */
+
 .line details {
-  font-size: 13px;
-  color: var(--faint);
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 .line summary {
   width: fit-content;
   cursor: pointer;
-}
-.line summary:hover {
-  color: var(--muted);
 }
 .line pre {
   margin: 8px 0 0;
   padding: 12px 14px;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
   line-height: 1.6;
   color: var(--muted);
   white-space: pre-wrap;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.line > li > .item-meta .link {
+  min-height: 0;
+  margin-left: auto;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .taps {
   position: sticky;
   top: 24px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding-top: 18px;
+  border-top: 1px solid var(--rule-strong);
 }
 .taps h2 {
   display: flex;
   justify-content: space-between;
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
+  margin: 0 0 14px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  font-weight: 400;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -401,12 +534,11 @@ blockquote.card-title::after {
 }
 .taps-empty {
   margin: 0;
-  font-size: 13px;
-  color: var(--faint);
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 .taps ol {
   display: grid;
-  gap: 6px;
   max-height: 60vh;
   margin: 0;
   padding: 0;
@@ -414,16 +546,15 @@ blockquote.card-title::after {
   list-style: none;
 }
 .taps li {
-  padding: 8px 10px;
+  padding: 10px 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
   line-height: 1.5;
-  color: var(--text);
   overflow-wrap: anywhere;
-  background: var(--bg);
-  border-radius: 8px;
+  border-bottom: 1px solid var(--rule);
   animation: rise 200ms ease-out both;
 }
 .taps li:first-child {
-  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--accent);
 }

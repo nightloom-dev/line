@@ -1,10 +1,11 @@
 import type { Address } from "@line/tools-api";
 import { Dumbbell, MessageSquareText, MessagesSquare, Phone, Radar, ReceiptText, Scale, Store } from "lucide-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { z } from "zod";
 import type { SampleName } from "../call/client";
 import type { ReceiptProps } from "@line/contract";
 import { ReceiptLine } from "../cards/Receipt";
+import { CallStage } from "./CallStage";
 
 type Receipt = z.infer<typeof ReceiptProps>;
 
@@ -146,6 +147,7 @@ export function Mission({ mission: m, onCall, onText, onScout, onPractice, onBil
           {m.goal} <em>at {m.business}.</em>
         </h1>
       </header>
+      <CallStage state="ready" business={m.business} idle={`Line calls ${m.business} for you`} />
       <div className="signal" aria-hidden />
       <div className="screen-body">
         <section className="mission-facts" aria-label="What Line knows">
@@ -194,7 +196,12 @@ export function Mission({ mission: m, onCall, onText, onScout, onPractice, onBil
                 step={1}
                 value={target}
                 onChange={(e) => setTarget(Number(e.target.value))}
+                style={{ "--pct": `${((target - m.target.min) / (m.plan.price - m.target.min)) * 100}%` } as CSSProperties}
               />
+              <span className="target-scale" aria-hidden>
+                <span>${m.target.min}</span>
+                <span>${m.plan.price} now</span>
+              </span>
             </label>
           )}
           <fieldset className="red-lines">

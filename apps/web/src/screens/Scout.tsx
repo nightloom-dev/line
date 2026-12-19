@@ -317,7 +317,9 @@ export function Scout({ goal, scout, tools, demo, pollMs = 2000, onCall, onBack 
                       <th scope="col">Terms</th>
                       <th scope="col">Notes</th>
                       <th scope="col">Receipt</th>
-                      <th scope="col" aria-label="Call" />
+                      <th scope="col">
+                        <span className="visually-hidden">Call</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

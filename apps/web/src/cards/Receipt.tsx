@@ -11,8 +11,10 @@ export function ReceiptLine(p: z.infer<typeof ReceiptProps>) {
   return (
     <aside className="receipt">
       <ReceiptText aria-hidden size={14} />
-      <span className="receipt-source">{p.source}</span>
-      {p.detail && <span className="receipt-detail">{p.detail}</span>}
+      <span className="receipt-what">
+        <span className="receipt-source">{p.source}</span>
+        {p.detail && <span className="receipt-detail">{p.detail}</span>}
+      </span>
       <span className="receipt-cost">{cost(p.cost)}</span>
     </aside>
   );

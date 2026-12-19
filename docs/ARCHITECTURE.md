@@ -17,7 +17,9 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
                                      remove, by promo end), billStore.ts (bills in localStorage under a
                                      versioned key, checked on read; days left; the Mission for a bill);
                                      Practice (the live-call screen against an AI operator, the result card,
-                                     the share link and the read-only shared result)
+                                     the share link and the read-only shared result); CallStage (on the
+                                     live-call screen: you, the business and the line between as a field of
+                                     streamlines, its pulse running from whoever speaks)
   src/call/                          client.ts: call socket client (sends `start` first); replays sample
                                      logs offline; samples/ (sample logs and a recorded practice, loaded
                                      with Vite ?raw, so they stay here)

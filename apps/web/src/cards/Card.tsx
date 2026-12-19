@@ -8,7 +8,7 @@ import { InfoRequest } from "./InfoRequest";
 import { Offer } from "./Offer";
 import { Receipt } from "./Receipt";
 import { Summary } from "./Summary";
-import { toTap } from "./tap";
+import { PickedContext, toTap, type Picked } from "./tap";
 import "./cards.css";
 
 /** Every card the brain can write, and the call summary. Any of them can be the program's `root`. */
@@ -35,20 +35,24 @@ type Props = {
   /** OpenUI Lang, complete or still streaming. */
   openui: string;
   streaming?: boolean;
+  /** The tap the user made on this card, to keep its button marked. */
+  picked?: Picked;
   onTap: (tap: Tap) => void;
 };
 
 /** Renders one card event from OpenUI Lang and reports its button taps as contract taps. */
-export function Card({ cardId, openui, streaming = false, onTap }: Props) {
+export function Card({ cardId, openui, streaming = false, picked, onTap }: Props) {
   return (
-    <Renderer
-      response={openui}
-      library={library}
-      isStreaming={streaming}
-      onAction={(event) => {
-        const tap = toTap(cardId, event);
-        if (tap) onTap(tap);
-      }}
-    />
+    <PickedContext.Provider value={picked}>
+      <Renderer
+        response={openui}
+        library={library}
+        isStreaming={streaming}
+        onAction={(event) => {
+          const tap = toTap(cardId, event);
+          if (tap) onTap(tap);
+        }}
+      />
+    </PickedContext.Provider>
   );
 }
