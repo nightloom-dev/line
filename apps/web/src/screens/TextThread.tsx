@@ -176,7 +176,12 @@ export function TextThread({ mission: m, plan, phone, tools, demo, pollMs = 4000
             const incoming = msg.direction === "in";
             const offer = incoming ? readOffer(msg.text) : undefined;
             return (
-              <li key={i} className={offer ? "call-card" : "said"} data-speaker={incoming ? "agent" : "line"}>
+              <li
+                key={i}
+                className={offer ? "call-card" : "said"}
+                data-speaker={incoming ? "agent" : "line"}
+                data-move={offer ? (i === open ? "open" : "past") : undefined}
+              >
                 <div className="item-meta">
                   <time>{clock(msg.at)}</time>
                   <span>{incoming ? m.business : "Line"}</span>

@@ -1,162 +1,238 @@
-/* Screens: Mission, Live call, Summary, Scout, Text, Follow-up, Bills. Page layout and the line motif live in main.css. */
-
-.eyebrow {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.screen-head p.eyebrow {
-  color: var(--accent);
-}
+/* Screens: Mission, Live call, Summary, Scout, Text, Follow-up, Bills. Tokens, the page and the stage live in main.css. */
 
 /* The eyebrow with a link to another screen on its right. */
 .head-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
 .head-row .link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  font-size: 0.9375rem;
 }
 
 .section-title {
-  margin: 10px 0 0;
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  margin: 8px 0 0;
+}
+
+/* A demo, a sample or a practice: one quiet line that says so, in the status colour. */
+.demo-note {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: 62rem;
+  margin: 1.5rem 0 0;
+  font-size: 0.9375rem;
   color: var(--muted);
+}
+.demo-note svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+  color: var(--warn);
 }
 
 /* ---------- Mission ---------- */
 
 .mission-facts {
   display: grid;
-  gap: 14px;
+  gap: 18px;
+}
+.plan {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 6px 24px;
+}
+.plan .card-head,
+.plan .card-title,
+.plan .card-note,
+.plan .receipt {
+  grid-column: 1;
 }
 .plan .offer-price {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
   margin: 0;
+  font-size: clamp(3.5rem, 2.6rem + 3vw, 5rem);
+}
+.plan .card-title {
+  font-size: 1.375rem;
+  font-weight: 330;
 }
 .leverage {
   display: grid;
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .leverage .card {
   gap: 12px;
-  padding: 16px;
+  padding: 16px 0 22px;
+  border-top-color: var(--rule);
+}
+/* Wide: what Line found on the left, where it came from on the right, like a ledger. */
+@media (min-width: 60em) {
+  .leverage .card {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    column-gap: 32px;
+  }
+  .leverage .card > .receipt {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
 }
 .leverage-text {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  font-weight: 520;
   text-wrap: pretty;
 }
 .leverage-text svg {
   flex: none;
-  color: var(--accent);
+  color: var(--muted);
   transform: translateY(3px);
+}
+.leverage .offer-leverage {
+  font-size: 0.875rem;
 }
 
 .controls {
-  position: sticky;
-  top: 24px;
-  gap: 24px;
+  gap: 28px;
+}
+@media (min-width: 50em) {
+  .controls {
+    position: sticky;
+    top: 24px;
+  }
 }
 .target {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .target-value {
-  font-size: 36px;
-  font-weight: 640;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
+  font-size: 3rem;
+  font-weight: 280;
+  line-height: 1;
+  letter-spacing: -0.05em;
 }
 .target-value span {
-  margin-left: 4px;
-  font-size: 14px;
-  font-weight: 500;
+  margin-left: 8px;
+  font-size: 0.9375rem;
+  font-weight: 330;
   letter-spacing: 0;
   color: var(--muted);
 }
+/* The range: the part below the target is the accent, the rest a hairline; the thumb a small capsule. */
 .target input {
+  --pct: 50%;
   width: 100%;
-  margin: 4px 0 0;
-  accent-color: var(--accent);
+  height: 2.75rem;
+  margin: 0;
+  background: transparent;
   cursor: pointer;
+  appearance: none;
+}
+.target input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--pct), var(--rule-strong) var(--pct));
+}
+.target input::-moz-range-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--pct), var(--rule-strong) var(--pct));
+}
+.target input::-webkit-slider-thumb {
+  width: 30px;
+  height: 18px;
+  margin-top: -8px;
+  background: var(--text);
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+}
+.target input::-moz-range-thumb {
+  width: 30px;
+  height: 18px;
+  background: var(--text);
+  border: 0;
+  border-radius: 999px;
+}
+.target-scale {
+  display: flex;
+  justify-content: space-between;
+  margin: -8px 0 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.04em;
+  color: var(--muted);
 }
 
 .red-lines {
   display: grid;
-  gap: 12px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .red-lines legend {
-  margin-bottom: 12px;
+  margin-bottom: 6px;
   padding: 0;
+}
+.red-lines .card-note {
+  margin-top: 10px;
 }
 .switch {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 3rem;
+  font-size: 0.9375rem;
+  border-bottom: 1px solid var(--rule);
   cursor: pointer;
 }
 .switch input {
   position: relative;
+  order: 2;
   flex: none;
-  width: 34px;
-  height: 20px;
+  width: 40px;
+  height: 22px;
   margin: 0;
-  appearance: none;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid var(--control);
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 120ms;
+  appearance: none;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
 }
 .switch input::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   width: 14px;
   height: 14px;
   background: var(--muted);
   border-radius: 50%;
   transition:
-    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 160ms var(--ease),
     background-color 120ms;
 }
 .switch input:checked {
-  background: var(--accent);
-  border-color: transparent;
+  background: var(--text);
+  border-color: var(--text);
 }
 .switch input:checked::after {
-  transform: translateX(14px);
-  background: var(--accent-ink);
-}
-.switch input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  transform: translateX(18px);
+  background: var(--bg);
 }
 
 /* ---------- Live call ---------- */
 
+/* The bar over the call: its state, the path through the phone menu, who is on, and the two ways out. */
 .call-bar {
   position: sticky;
   top: 0;
@@ -164,21 +240,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  margin: 28px 0 40px;
-  padding: 12px 14px;
-  background: color-mix(in oklch, var(--surface) 97%, transparent);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  gap: 10px 18px;
+  margin: 2rem 0 1.5rem;
+  padding: 10px 0;
+  /* The ground and the hairlines over and under it run to the window's edges. */
+  background: var(--bg);
+  box-shadow:
+    0 0 0 100vmax var(--bg),
+    0 1px 0 100vmax var(--rule),
+    0 -1px 0 100vmax var(--rule);
+  clip-path: inset(-1px -100vmax);
 }
 .call-state {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 .call-state::before {
@@ -187,43 +267,52 @@
   height: 8px;
   background: var(--accent);
   border-radius: 50%;
-  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 60%, transparent);
-  animation: live 1.8s ease-out infinite;
+  animation: beat 1.6s var(--ease) infinite;
+}
+@keyframes beat {
+  from {
+    box-shadow: 0 0 0 0 oklch(0.72 0.14 50 / 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 8px oklch(0.72 0.14 50 / 0);
+  }
 }
 .call-state[data-state="hold"]::before {
   background: var(--warn);
+  animation: none;
 }
 .call-state[data-state="ended"]::before {
   background: var(--faint);
   animation: none;
 }
-/* Stays in view in the sticky bar after the sample banner has scrolled away. */
+/* Stays in view in the sticky bar after the sample note has scrolled away. */
 .sample-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  font-size: 13px;
+  padding: 2px 10px;
+  font-size: 0.8125rem;
   color: var(--warn);
-  border: 1px dashed color-mix(in oklch, var(--warn) 50%, transparent);
+  border: 1px solid oklch(0.85 0.12 85 / 0.45);
   border-radius: 999px;
 }
 .call-path {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .call-path li {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  font-size: 13px;
+  gap: 6px;
+  padding: 2px 10px;
+  font-size: 0.8125rem;
   color: var(--muted);
-  background: var(--surface-2);
+  border: 1px solid var(--rule);
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
   animation: rise 240ms ease-out both;
@@ -231,51 +320,112 @@
 .call-agent {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  gap: 8px;
+  font-size: 0.9375rem;
 }
 .call-agent svg {
-  color: var(--accent);
+  color: var(--muted);
 }
 .call-actions {
   display: flex;
   gap: 8px;
   margin-left: auto;
 }
+.call-actions .btn {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+}
+@media (max-width: 40em) {
+  /* A phone: one row of state and the ways out, the menu path under it, scrolling sideways. */
+  .call-bar {
+    gap: 8px 12px;
+  }
+  .call-agent {
+    display: none;
+  }
+  .call-path {
+    order: 9;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .call-path:empty {
+    display: none;
+  }
+  .call-actions .btn {
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+  }
+  /* Join is its microphone alone; its name stays for assistive tech. */
+  .call-actions .btn:not(.danger) {
+    width: 2.5rem;
+    padding: 0;
+  }
+  .call-actions .btn:not(.danger) .btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 
 .call-line {
-  gap: 22px;
-}
-.call-line .item-meta span {
-  font-family: inherit;
-  font-size: 13px;
+  gap: 24px;
 }
 .said {
   animation: rise 240ms ease-out both;
 }
 .said p {
-  max-width: 60ch;
+  max-width: 62ch;
   margin: 0;
-  color: var(--muted);
+  font-size: 1rem;
   text-wrap: pretty;
 }
-.said[data-speaker="line"] p {
-  color: var(--text);
+.said[data-speaker="agent"] p {
+  color: var(--muted);
+}
+.said[data-speaker="line"] .item-meta span:first-of-type {
+  color: var(--accent);
+}
+.line > li.said[data-speaker="line"]::before {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .said.live p {
-  font-style: italic;
   color: var(--faint);
 }
-/* Speech hangs off the line as small dots; cards keep the big accent dot. */
-.line > li.said::before {
-  top: 6px;
-  left: -29px;
-  width: 9px;
-  height: 9px;
-  border-color: var(--line);
+
+/* A card on the line: open (your move), sent, refused, or past. Only the open one takes taps. */
+.call-card {
+  max-width: 40rem;
 }
-.line > li.said:last-child::before {
-  background: var(--line);
+.line > li.call-card::before {
+  top: 2px;
+  left: -32px;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--accent);
+}
+.line > li.call-card::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: -27px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.line > li.call-card[data-move="open"]::before,
+.line > li.call-card[data-move="refused"]::before {
+  animation: beat 1.6s var(--ease) infinite;
+}
+.line > li.call-card[data-move="past"]::before {
+  border-color: var(--control);
+}
+.line > li.call-card[data-move="past"]::after {
+  background: var(--control);
 }
 .call-card fieldset {
   min-width: 0;
@@ -283,32 +433,88 @@
   padding: 0;
   border: 0;
 }
-.call-card fieldset:disabled {
-  opacity: 0.6;
+.call-card[data-move="open"] .card,
+.call-card[data-move="refused"] .card {
+  background: var(--raised);
+  border-color: var(--accent);
 }
+.call-card[data-move="refused"] .card {
+  border-color: var(--bad);
+}
+.call-card:is([data-move="sent"], [data-move="past"]) .card {
+  animation: none;
+}
+.call-card[data-move="past"] .card {
+  opacity: 0.72;
+}
+
 .call-note {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  font-size: 13px;
+  font-size: 0.9375rem;
   color: var(--muted);
   animation: rise 240ms ease-out both;
 }
 .call-note svg {
   flex: none;
+}
+.your-move {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.your-move .label {
   color: var(--accent);
 }
-.call-note.refused,
+/* What you tapped: a full-width line under the card, as loud as the card. */
+.call-note.tapped {
+  padding: 12px 16px;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--accent-tint);
+  border-left: 2px solid var(--accent);
+}
+.call-note.tapped svg {
+  color: var(--accent);
+}
+.call-card[data-move="sent"]:not(:has(~ .call-card)) .call-note.tapped::after {
+  content: "Line is saying it";
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+/* A tap Line refused: a banner over the card, which opens again for another tap. */
+.call-note.refused {
+  align-items: flex-start;
+  padding: 14px 16px;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bad-tint);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+}
 .call-note.refused svg {
+  color: var(--bad);
+  margin-top: 2px;
+}
+.call-note.hold-hint svg {
   color: var(--warn);
 }
 
 .call-side {
-  position: sticky;
-  top: 96px;
   display: grid;
-  gap: 14px;
+  gap: 18px;
+}
+@media (min-width: 50em) {
+  .call-side {
+    position: sticky;
+    top: 96px;
+  }
 }
 .call-side > .btn {
   justify-self: start;
@@ -318,56 +524,60 @@
 
 .summary-main {
   display: grid;
+  gap: 2rem;
+  max-width: 44rem;
+}
+.summary-main > .card-actions {
   gap: 12px;
-  max-width: 620px;
+}
+
+/* ---------- forms ---------- */
+
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+.field::placeholder {
+  color: var(--faint);
+}
+input[type="date"].field {
+  color-scheme: dark;
+}
+.form-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 /* ---------- Scout ---------- */
 
-.demo-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 24px 0 0;
-  padding: 10px 14px;
-  font-size: 14px;
-  color: var(--warn);
-  background: color-mix(in oklch, var(--warn) 10%, transparent);
-  border: 1px dashed color-mix(in oklch, var(--warn) 50%, transparent);
-  border-radius: 10px;
-}
-.demo-note svg {
-  flex: none;
-}
-
-.field {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 9px 12px;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  resize: vertical;
-}
-.field:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .scout-field {
   display: grid;
   gap: 8px;
 }
 .scout-pick {
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 .scout-search {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 14px;
   align-items: end;
+}
+@media (min-width: 60em) {
+  .scout-search {
+    grid-template-columns: 1fr 1fr auto;
+  }
 }
 .scout-search label {
   display: grid;
@@ -375,34 +585,34 @@
 }
 .scout-places {
   display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .scout-place {
   grid-template-columns: auto 1fr;
-  gap: 2px 12px;
-  padding: 12px 14px;
+  gap: 2px 14px;
+  padding: 14px 0;
+  border-top-color: var(--rule);
   cursor: pointer;
-  transition: border-color 120ms;
+  animation: none;
 }
 .scout-place:has(input:disabled) {
   cursor: not-allowed;
 }
-.scout-place[data-on] {
-  border-color: var(--accent);
-}
 .scout-place input {
   grid-row: span 2;
   align-self: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   accent-color: var(--accent);
 }
 .scout-place-name {
-  font-weight: 560;
+  font-weight: 420;
+}
+.scout-place[data-on] .scout-place-name {
+  color: var(--accent);
 }
 .scout-place:has(input:disabled:not(:checked)) .scout-place-name {
   color: var(--muted);
@@ -412,56 +622,94 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 .scout-error {
-  color: var(--warn);
+  color: var(--bad);
 }
 
-/* Each call is its own short line: the pulse runs while the call is on, and stops when it ends. */
+/* Each call is its own short line between two marks: a pulse runs while it is on, and stops when it ends. */
 .scout-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0 0 40px;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0 28px;
+  margin: 0 0 3rem;
   padding: 0;
   list-style: none;
 }
 .scout-tile {
-  gap: 10px;
-  padding: 16px;
+  gap: 12px;
+  padding: 16px 0 20px;
+}
+.scout-tile .card-title {
+  font-size: 1.0625rem;
 }
 .scout-tile .signal {
-  margin: 4px 0;
-}
-.scout-tile[data-look="dialing"] .signal::after {
-  animation-duration: 1.4s;
-  opacity: 0.5;
-}
-.scout-tile[data-look="done"] .signal {
+  position: relative;
+  height: 1px;
+  margin: 10px 8px;
+  overflow: visible;
   background: var(--accent);
+  opacity: 0.6;
 }
-.scout-tile:is([data-look="done"], [data-look="ended"]) .signal::after {
-  display: none;
+.scout-tile .signal::before,
+.scout-tile .signal::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 9px;
+  height: 9px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+}
+.scout-tile .signal::before {
+  left: -8px;
+}
+.scout-tile .signal::after {
+  right: -8px;
+}
+.scout-tile:is([data-look="dialing"], [data-look="live"]) .signal {
+  background: linear-gradient(90deg, transparent 0 40%, var(--accent) 50%, transparent 60%) 0 0 / 250% 100%, var(--rule-strong);
+  opacity: 1;
+  animation: sweep 1.6s linear infinite;
+}
+.scout-tile[data-look="dialing"] .signal {
+  animation-duration: 2.6s;
+}
+@keyframes sweep {
+  from {
+    background-position: 100% 0, 0 0;
+  }
+  to {
+    background-position: 0% 0, 0 0;
+  }
+}
+.scout-tile[data-look="done"] .call-state::before {
+  background: var(--ok);
 }
 .scout-tile[data-look="ended"] .signal {
   background: none;
-  border-top: 1px dashed var(--line);
+  border-top: 1px dashed var(--control);
+  opacity: 1;
+}
+.scout-tile[data-look="ended"] .signal::before,
+.scout-tile[data-look="ended"] .signal::after {
+  border-color: var(--control);
 }
 .scout-status {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0;
 }
 .scout-status .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  font-size: 13px;
+  min-height: 2.25rem;
+  padding: 0 12px;
+  font-size: 0.875rem;
 }
 
 .scout-compare {
@@ -473,26 +721,29 @@
 }
 .scout-table {
   width: 100%;
-  min-width: 900px; /* scrolls sideways on a phone rather than squeezing the terms */
+  min-width: 860px; /* scrolls sideways on a phone rather than squeezing the terms */
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 0.9375rem;
 }
 .scout-table th,
 .scout-table td {
-  padding: 12px 14px;
+  padding: 14px 16px 14px 0;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .scout-table thead th {
-  font-size: 12px;
-  font-weight: 560;
-  letter-spacing: 0.07em;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  font-weight: 400;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
+  border-bottom-color: var(--rule-strong);
 }
 .scout-table tbody th {
-  font-weight: 560;
+  font-weight: 420;
   white-space: nowrap;
 }
 .scout-table td {
@@ -510,26 +761,23 @@
   background: var(--surface);
 }
 .scout-table .scout-price {
-  font-size: 20px;
-  font-weight: 640;
+  font-size: 1.75rem;
+  font-weight: 280;
+  line-height: 1;
+  letter-spacing: -0.04em;
   color: var(--text);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .scout-table tr[data-best] .scout-price {
   color: var(--accent);
 }
 .scout-table .receipt {
-  padding: 5px 9px;
   white-space: nowrap;
-  animation: none;
 }
 .scout-table .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 13px;
+  min-height: 2.25rem;
+  padding: 0 14px;
+  font-size: 0.875rem;
 }
 .scout-back {
   margin-top: 28px;
@@ -542,48 +790,46 @@
   margin: 0;
   text-wrap: pretty;
 }
+.said[data-speaker="agent"] .sms-text,
 .call-card > .sms-text {
   color: var(--text);
 }
 .composer {
-  gap: 12px;
+  gap: 16px;
 }
 
 /* ---------- Follow-up ---------- */
 
 .follow-up {
-  gap: 16px;
+  gap: 18px;
 }
 .follow-up .demo-note {
   margin: 0;
 }
 .follow-form {
   display: grid;
-  gap: 14px;
-}
-.form-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--muted);
+  gap: 16px;
 }
 .addresses {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  gap: 24px;
+}
+@media (min-width: 37.5em) {
+  .addresses {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .address {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .address legend {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   padding: 0;
 }
 .address .form-field {
@@ -597,7 +843,7 @@
 }
 .preview {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .preview dd {
   overflow-wrap: anywhere;
@@ -608,39 +854,35 @@
 }
 .preview-text {
   margin: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   font: inherit;
-  font-size: 14px;
+  font-size: 0.9375rem;
   line-height: 1.6;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
 }
 .preview-letter {
   width: 100%;
   height: 560px;
   background: white;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.proof {
-  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
 }
 .proof .btn {
   text-decoration: none;
 }
 .confirm {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  background: color-mix(in oklch, var(--warn) 7%, transparent);
-  border: 1px solid color-mix(in oklch, var(--warn) 35%, transparent);
-  border-radius: 10px;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
 }
 .confirm .card-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .confirm .card-title svg {
   color: var(--warn);
@@ -649,24 +891,23 @@
 /* ---------- Bills ---------- */
 
 /* The line again, as a calendar: one bill per promo end. A promo that ends within 30 days (or has ended)
-   gets the filled dot; only the soonest one pulses. */
-.bills > li::before,
-.bills > li:last-child::before {
-  background: var(--bg);
-  animation: none;
+   gets the accent mark; only the soonest one beats. */
+.bills > li::before {
+  top: 3px;
 }
 .bills > li[data-soon]::before {
   background: var(--accent);
+  border-color: var(--accent);
 }
 .bills > li[data-soon]:first-child::before {
-  animation: live 1.8s ease-out infinite;
-}
-.bills .item-meta span {
-  font-family: inherit;
-  font-size: 13px;
+  animation: beat 1.6s var(--ease) infinite;
 }
 .bills > li[data-soon] .item-meta span {
-  color: var(--warn);
+  color: var(--accent);
+}
+.bill {
+  padding-top: 14px;
+  border-top-color: var(--rule);
 }
 .bill-row {
   display: flex;
@@ -677,16 +918,15 @@
 }
 .bill-price {
   margin: 0;
-  font-size: 28px;
-  font-weight: 640;
+  font-size: 2.25rem;
+  font-weight: 280;
   line-height: 1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
 }
 .bill-price span {
-  margin-left: 3px;
-  font-size: 14px;
-  font-weight: 500;
+  margin-left: 4px;
+  font-size: 0.9375rem;
+  font-weight: 330;
   letter-spacing: 0;
   color: var(--muted);
 }
@@ -694,20 +934,4 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-}
-
-@media (max-width: 900px) {
-  .addresses {
-    grid-template-columns: 1fr;
-  }
-  .scout-search {
-    grid-template-columns: 1fr;
-  }
-  .controls,
-  .call-side {
-    position: static;
-  }
-  .call-actions {
-    margin-left: 0;
-  }
 }

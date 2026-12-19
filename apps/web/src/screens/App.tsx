@@ -50,7 +50,31 @@ const fromHash = (hash: string): View => {
 /** A permission the user may turn on ("may-…"), as opposed to a prohibition. */
 const permission = (r: { id: string }) => r.id.startsWith("may-");
 
+/** The mark: you and the business, and the line between. */
+export const Mark = () => (
+  <svg width="28" height="14" viewBox="0 0 28 14" fill="none" aria-hidden>
+    <circle cx="5" cy="7" r="4" stroke="currentColor" />
+    <circle cx="5" cy="7" r="1.5" fill="currentColor" />
+    <path d="M9 7h10" stroke="currentColor" />
+    <circle cx="23" cy="7" r="4" stroke="currentColor" />
+  </svg>
+);
+
 export function App() {
+  return (
+    <>
+      <header className="topbar">
+        <p className="brand">
+          <Mark /> Line
+        </p>
+        <p className="label">Phone calls you steer</p>
+      </header>
+      <Screen />
+    </>
+  );
+}
+
+function Screen() {
   const [view, setView] = useState<View>(() => fromHash(location.hash));
   const [bill, setBill] = useState<Bill>(); // the bill being renegotiated, if any
   const mission = bill ? missionFor(bill) : missions[sample];
