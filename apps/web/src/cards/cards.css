@@ -92,10 +92,14 @@ blockquote.card-title::after {
   border-radius: 999px;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
+  text-wrap: balance;
   transition:
     background-color 120ms var(--ease),
     border-color 120ms var(--ease),
     color 120ms var(--ease);
+}
+.btn {
+  white-space: nowrap;
 }
 .btn svg,
 .chip svg {
@@ -197,13 +201,18 @@ blockquote.card-title::after {
 .btn[data-picked="refused"],
 .chip[data-picked="refused"] {
   color: var(--bad);
+  background: var(--bad-tint);
   border-color: var(--bad);
   text-decoration: line-through;
   text-decoration-color: currentcolor;
 }
-.btn[data-picked="refused"]:hover:not(:disabled) {
-  color: var(--bg);
-  background: var(--bad);
+@media (hover: hover) {
+  .btn[data-picked="refused"]:hover:not(:disabled),
+  .chip[data-picked="refused"]:hover:not(:disabled) {
+    color: var(--bg);
+    background: var(--bad);
+    border-color: var(--bad);
+  }
 }
 
 .chips {
@@ -276,7 +285,6 @@ blockquote.card-title::after {
 }
 @media (max-width: 37.5em) {
   [data-kind="offer"] .card-actions .btn.primary,
-  [data-kind="deadend"] .card-actions .btn,
   [data-kind="info"] .card-actions .btn.primary {
     flex: 1 1 100%;
   }

@@ -168,6 +168,11 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
             </span>
           )
         )}
+        {status === "human" && (
+          <span className="call-speaker" data-who={stage}>
+            {stage === "you" ? "Your move" : `${stage === "line" ? "Line" : who} speaking`}
+          </span>
+        )}
         <ol className="call-path" aria-label="Menu path">
           {path.map((step, i) => (
             <li key={i}>
@@ -245,7 +250,15 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                   )}
                   {e === current && !refusedWhy[e.id] && (
                     <p className="call-note your-move">
-                      <span className="label">Your move</span> Line is holding the line. Nothing is agreed until you tap.
+                      <span className="label">Your move</span>
+                      {hinted === e.id ? (
+                        <span className="hold-hint" role="status">
+                          <Hourglass aria-hidden size={16} /> Take your time: Line said a hold phrase to keep the agent
+                          waiting.
+                        </span>
+                      ) : (
+                        "Line is holding the line. Nothing is agreed until you tap."
+                      )}
                     </p>
                   )}
                   <fieldset disabled={e !== current}>
@@ -259,12 +272,6 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                   {tapped[e.id] && (
                     <p className="call-note tapped">
                       <Check aria-hidden size={18} /> You tapped: {said(tapped[e.id]!)}
-                    </p>
-                  )}
-                  {e === current && hinted === e.id && (
-                    <p className="call-note hold-hint" role="status">
-                      <Hourglass aria-hidden size={16} /> Take your time: Line said a hold phrase to keep the agent
-                      waiting.
                     </p>
                   )}
                 </>
