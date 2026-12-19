@@ -1,9 +1,11 @@
-import { ArrowLeft, Dumbbell, FlaskConical, Hand, Hourglass, Mic, PhoneOff, ShieldAlert, UserRound } from "lucide-react";
+import { ArrowLeft, Check, Dumbbell, FlaskConical, Hourglass, Mic, PhoneOff, ShieldAlert, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ofType, type EventOf } from "../call/client";
 import { Card } from "../cards/Card";
+import type { Picked } from "../cards/tap";
 import type { ClientEvent, ServerEvent, Tap } from "@line/contract";
 import { Facts } from "../cards/FactList";
+import { CallStage, type StageState } from "./CallStage";
 
 /** SPEC §5: if the user has not tapped within 3 s, Line says a hold phrase. */
 export const HOLD_PHRASE_MS = 3000;
@@ -22,8 +24,11 @@ const mmss = (ms: number) => {
 };
 
 // What the user tapped, in words. Only these words are kept: a secret sent through InfoRequest never is.
-const said = (t: Tap) =>
+const said = (t: Picked) =>
   t.action === "send" ? "sent the value" : [t.action.replaceAll("_", " "), t.value].filter((v) => v !== undefined).join(" ");
+
+/** A tap as the screen keeps it: the action and value, never a secret sent through InfoRequest. */
+const keep = (t: Tap): Picked => (t.action === "send" ? { action: t.action } : { action: t.action, value: t.value });
 
 // Brings a new card into view; module-level so React attaches it once per card.
 const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
@@ -62,7 +67,8 @@ type Props = {
 
 /** The call as a line: what was said, and the cards hanging off it. The newest card is the one to tap. */
 export function LiveCall({ events, send, business, target, sample, practice, onExit }: Props) {
-  const [tapped, setTapped] = useState<Record<string, string>>({}); // card id → what the user tapped
+  const [tapped, setTapped] = useState<Record<string, Picked>>({}); // card id → what the user tapped, until refused
+  const [asked, setAsked] = useState<Record<string, Picked>>({}); // card id → the last tap, kept after a refusal
   const [joined, setJoined] = useState(false);
   const [hinted, setHinted] = useState<string>();
   const [heldMs, setHeldMs] = useState(0);
@@ -102,7 +108,8 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
 
   const onTap = (tap: Tap) => {
     if (tap.cardId !== currentId) return;
-    setTapped((all) => ({ ...all, [tap.cardId]: said(tap) }));
+    setTapped((all) => ({ ...all, [tap.cardId]: keep(tap) }));
+    setAsked((all) => ({ ...all, [tap.cardId]: keep(tap) }));
     send(tap);
   };
 
@@ -120,6 +127,17 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
     if (isAgent(e)) who = e.text.split(",")[0]!;
     return (e.type === "utterance" && e.final) || e.type === "card" ? [{ e, i, who }] : [];
   });
+
+  // The stage: who the line is busy with right now, and the words on it.
+  const stage: StageState = status === "human" ? (current ? "you" : caption?.speaker === "line" ? "line" : "agent") : status;
+  const words = status === "human" || status === "menu" ? caption : undefined;
+  const idle = {
+    dialing: `Dialing ${business}`,
+    menu: "Phone menu",
+    hold: `On hold ${mmss(heldMs)}`,
+    human: "",
+    ended: "Call ended",
+  }[status];
 
   return (
     <main className="screen call">
@@ -178,15 +196,29 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                   send({ type: "join" });
                 }}
               >
-                <Mic aria-hidden size={15} /> {joined ? "Joining is not built yet" : "Join the call"}
+                <Mic aria-hidden size={15} /> <span className="btn-text">{joined ? "Joining is not built yet" : "Join the call"}</span>
               </button>
-              <button className="btn primary" onClick={() => send({ type: "hangup" })}>
+              <button className="btn danger" onClick={() => send({ type: "hangup" })}>
                 <PhoneOff aria-hidden size={15} /> Hang up
               </button>
             </>
           )}
         </div>
       </section>
+
+      <CallStage
+        state={stage}
+        business={business}
+        agent={agent && who}
+        caption={
+          words && {
+            who: stage === "you" ? "Your move · Line is holding" : words.speaker === "line" ? "Line" : status === "menu" ? "Phone menu" : who,
+            text: words.text,
+            live: !words.final,
+          }
+        }
+        idle={idle}
+      />
 
       <div className="screen-body">
         <ol className="line call-line" aria-label="Call">
@@ -195,6 +227,7 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
               key={i}
               className={e.type === "card" ? "call-card" : "said"}
               data-speaker={e.type === "utterance" ? e.speaker : undefined}
+              data-move={e.type === "card" ? (e === current ? (refusedWhy[e.id] ? "refused" : "open") : tapped[e.id] ? "sent" : "past") : undefined}
               ref={e === current ? reveal : undefined}
             >
               <div className="item-meta">
@@ -205,22 +238,32 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
                 <p>{e.text}</p>
               ) : (
                 <>
-                  <fieldset disabled={e !== current}>
-                    <Card cardId={e.id} openui={e.openui} onTap={onTap} />
-                  </fieldset>
-                  {tapped[e.id] && (
-                    <p className="call-note">
-                      <Hand aria-hidden size={14} /> You tapped: {tapped[e.id]}
-                    </p>
-                  )}
                   {e === current && refusedWhy[e.id] && (
                     <p className="call-note refused" role="alert">
-                      <ShieldAlert aria-hidden size={14} /> Line won't say that. {refusedWhy[e.id]}
+                      <ShieldAlert aria-hidden size={18} /> Line won't say that. {refusedWhy[e.id]}
+                    </p>
+                  )}
+                  {e === current && !refusedWhy[e.id] && (
+                    <p className="call-note your-move">
+                      <span className="label">Your move</span> Line is holding the line. Nothing is agreed until you tap.
+                    </p>
+                  )}
+                  <fieldset disabled={e !== current}>
+                    <Card
+                      cardId={e.id}
+                      openui={e.openui}
+                      picked={tapped[e.id] ?? (e === current && refusedWhy[e.id] ? { ...asked[e.id]!, refused: true } : undefined)}
+                      onTap={onTap}
+                    />
+                  </fieldset>
+                  {tapped[e.id] && (
+                    <p className="call-note tapped">
+                      <Check aria-hidden size={18} /> You tapped: {said(tapped[e.id]!)}
                     </p>
                   )}
                   {e === current && hinted === e.id && (
                     <p className="call-note hold-hint" role="status">
-                      <Hourglass aria-hidden size={14} /> Take your time: Line said a hold phrase to keep the agent
+                      <Hourglass aria-hidden size={16} /> Take your time: Line said a hold phrase to keep the agent
                       waiting.
                     </p>
                   )}
