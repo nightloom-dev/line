@@ -62,8 +62,8 @@ function field(width: number): Field {
 const wide = field(1200);
 const narrow = field(560);
 
-/** Who the line is busy with: a call state, or who is speaking once a person is on. */
-export type StageState = "dialing" | "menu" | "hold" | "agent" | "line" | "you" | "ended";
+/** Who the line is busy with: a call state, or who is speaking once a person is on; "ready" before the call. */
+export type StageState = "ready" | "dialing" | "menu" | "hold" | "agent" | "line" | "you" | "ended";
 
 function Lines({ f, className }: { f: Field; className: string }) {
   return (

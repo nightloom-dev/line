@@ -63,6 +63,10 @@
 body {
   margin: 0;
 }
+/* Full-bleed rules reach past the column; the page never scrolls sideways for them. */
+#root {
+  overflow-x: clip;
+}
 b,
 strong {
   font-weight: 480;
@@ -213,6 +217,25 @@ strong {
 .stage {
   margin: 0 0 2.5rem;
 }
+/* Before the call, on the Mission: the two parties, on a screen wide enough to spare the room. */
+.stage[data-state="ready"] {
+  display: none;
+  margin: 2.5rem 0 -1rem;
+}
+.stage[data-state="ready"] .stage-band {
+  height: 8.5rem;
+}
+.stage[data-state="ready"] .stage-parties {
+  height: 3.25rem;
+}
+@media (min-width: 40em) {
+  .stage[data-state="ready"] {
+    display: block;
+  }
+}
+.stage[data-state="ready"] .stage-caption {
+  min-height: 0;
+}
 .stage-caption {
   display: grid;
   align-content: end;
@@ -313,8 +336,14 @@ strong {
 .stage[data-state="dialing"] .pulses {
   opacity: 0.55;
 }
-.stage[data-state="dialing"] .pulses path {
+.stage:is([data-state="dialing"], [data-state="ready"]) .pulses path {
   animation-duration: 3.4s;
+}
+.stage[data-state="ready"] .pulses {
+  opacity: 0.4;
+}
+.stage[data-state="ready"] .joins path {
+  stroke-opacity: 0.26;
 }
 .stage:is([data-state="hold"], [data-state="you"], [data-state="ended"]) .pulses {
   display: none;
