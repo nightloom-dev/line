@@ -1,7 +1,8 @@
 // Process 1: the live call. The web steers over /ws/call/:id; Twilio fetches /twiml/:id, reports to
 // /status/:id and talks over /relay/:id (ConversationRelay: Twilio does speech, we do text).
 // With LINE_PHONE=browser there is no Twilio: the other side answers at /phone, a page on this machine
-// that speaks the same relay messages (the browser does the speech).
+// that speaks the same relay messages (the browser does the speech). With LINE_PHONE=signalwire SignalWire
+// takes Twilio's place and streams audio to /relay/:id; signalwire.ts speaks the relay messages for it.
 // Start with `npm start` in this folder; the npm script loads the repo root .env.
 import * as realBrain from "@line/brain";
 import { readFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import { Readable } from "node:stream";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
 import { createSession, type Brain, type BrowserLine, type Session } from "./session.ts";
+import { streamRelay } from "./signalwire.ts";
 import { hangupTwiml, twilioEnv, validSignature } from "./twilio.ts";
 import { speech } from "./voice.ts";
 
@@ -77,11 +79,12 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     const twilio = twilioEnv(env);
     if ("missing" in twilio) return closed(res, 503);
     const params = new URLSearchParams(await readBody(req).catch(() => ""));
-    // Twilio signs the exact URL it was given, which is PUBLIC_URL + the path we sent it.
-    const signed = validSignature(twilio.authToken, twilio.publicUrl + req.url, params, header(req, "x-twilio-signature"));
+    // Twilio signs the exact URL it was given, which is PUBLIC_URL + the path we sent it; so does SignalWire.
+    const sent = header(req, "x-signalwire-signature") ?? header(req, "x-twilio-signature");
+    const signed = validSignature(twilio.signingKey, twilio.publicUrl + req.url, params, sent);
     if (!signed) {
       // Names only, never values: enough to tell a wrong token from a request that came unsigned.
-      const seen = Object.keys(req.headers).filter((h) => /twilio|content-type|user-agent/.test(h));
+      const seen = Object.keys(req.headers).filter((h) => /twilio|signalwire|content-type|user-agent/.test(h));
       // Anyone can send this request: only plain field names reach the log, and only a few of them.
       const fields = [...params.keys()].filter((k) => /^\w{1,32}$/.test(k)).slice(0, 24);
       console.error(`call: refused a request to /${route} (signature); fields: ${fields.join(",") || "none"}; headers: ${seen.join(",")}`);
@@ -112,7 +115,7 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (kind === "relay") {
         if (ringing.delete(id)) toPhones({ type: "over", id }); // answered: any other phone page stops ringing
-        return session!.attachRelay(ws);
+        return session!.attachRelay(env.LINE_PHONE === "signalwire" ? streamRelay(ws, env) : ws);
       }
       sessions.set(id, createSession(id, ws, { brain, env, holdMs, browserLine, onEnd: () => sessions.delete(id) }));
     });

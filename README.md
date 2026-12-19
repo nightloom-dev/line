@@ -84,6 +84,8 @@ The phone page hears with the browser's own speech recognition, which Chrome has
 2. `cloudflared tunnel --url http://127.0.0.1:5303` prints an `https://….trycloudflare.com` address: put it in `.env` as `PUBLIC_URL`.
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 
+SignalWire works in Twilio's place: `LINE_PHONE=signalwire`, the `SIGNALWIRE_*` settings and `ELEVENLABS_API_KEY` (ElevenLabs then hears and speaks the call); setup in [docs/modules/call.md](docs/modules/call.md#the-signalwire-line).
+
 Details: [docs/modules/call.md](docs/modules/call.md).
 
 ## License
