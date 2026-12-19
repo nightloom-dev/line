@@ -10,7 +10,7 @@ export const Offer = defineComponent({
   description: "An offer the agent made: price, term, contract, price after the promo. The user accepts, counters, mentions leverage or asks what happens after the promo.",
   props: OfferProps,
   component: ({ props: p }) => {
-    const { tap, disabled } = useTap();
+    const { tap, disabled, picked } = useTap();
     return (
       <article className="card" data-kind="offer">
         <header className="card-head">
@@ -32,20 +32,20 @@ export const Offer = defineComponent({
         </ul>
         {p.leverage && <blockquote className="offer-leverage">{p.leverage}</blockquote>}
         <div className="card-actions">
-          <button className="btn primary" disabled={disabled} onClick={() => tap("accept")}>
+          <button className="btn primary" disabled={disabled} data-picked={picked("accept")} onClick={() => tap("accept")}>
             Accept {usd(p.price)}
           </button>
           {p.counters?.map((amount) => (
-            <button key={amount} className="btn" disabled={disabled} onClick={() => tap("counter", amount)}>
+            <button key={amount} className="btn" disabled={disabled} data-picked={picked("counter", amount)} onClick={() => tap("counter", amount)}>
               Counter {usd(amount)}
             </button>
           ))}
           {p.leverage && (
-            <button className="btn ghost" disabled={disabled} onClick={() => tap("leverage")}>
+            <button className="btn ghost" disabled={disabled} data-picked={picked("leverage")} onClick={() => tap("leverage")}>
               Mention leverage
             </button>
           )}
-          <button className="btn ghost" disabled={disabled} onClick={() => tap("ask_after_promo")}>
+          <button className="btn ghost" disabled={disabled} data-picked={picked("ask_after_promo")} onClick={() => tap("ask_after_promo")}>
             Ask about after-promo price
           </button>
         </div>

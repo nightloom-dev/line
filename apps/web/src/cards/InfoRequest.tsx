@@ -9,7 +9,7 @@ export const InfoRequest = defineComponent({
   description: "The agent asks for a secret such as a PIN or the last digits of a card. The user types it into a masked field, or says it in the call themselves. Line passes it once and never stores it.",
   props: InfoRequestProps,
   component: ({ props: p }) => {
-    const { tap, disabled } = useTap();
+    const { tap, disabled, picked } = useTap();
     // Local state only, not OpenUI form state: the value must not outlive the tap.
     const [value, setValue] = useState("");
     const id = useId();
@@ -47,10 +47,10 @@ export const InfoRequest = defineComponent({
           />
           <p className="card-note">Sent once into the call, never saved.</p>
           <div className="card-actions">
-            <button type="submit" className="btn primary" disabled={disabled || !ready}>
+            <button type="submit" className="btn primary" disabled={disabled || !ready} data-picked={picked("send")}>
               Send
             </button>
-            <button type="button" className="btn ghost" disabled={disabled} onClick={() => tap("say_myself")}>
+            <button type="button" className="btn ghost" disabled={disabled} data-picked={picked("say_myself")} onClick={() => tap("say_myself")}>
               I'll say it myself
             </button>
           </div>

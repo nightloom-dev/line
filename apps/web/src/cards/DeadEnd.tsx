@@ -8,7 +8,7 @@ export const DeadEnd = defineComponent({
   description: "The agent refuses or cannot help. The user asks for retention, asks for a supervisor, or ends the call and sends a letter.",
   props: DeadEndProps,
   component: ({ props: p }) => {
-    const { tap, disabled } = useTap();
+    const { tap, disabled, picked } = useTap();
     return (
       <article className="card" data-kind="deadend">
         <header className="card-head">
@@ -16,13 +16,13 @@ export const DeadEnd = defineComponent({
         </header>
         <blockquote className="card-title">{p.reason}</blockquote>
         <div className="card-actions stack">
-          <button className="btn primary" disabled={disabled} onClick={() => tap("retention")}>
+          <button className="btn primary" disabled={disabled} data-picked={picked("retention")} onClick={() => tap("retention")}>
             Ask for retention
           </button>
-          <button className="btn" disabled={disabled} onClick={() => tap("supervisor")}>
+          <button className="btn" disabled={disabled} data-picked={picked("supervisor")} onClick={() => tap("supervisor")}>
             Ask for a supervisor
           </button>
-          <button className="btn ghost" disabled={disabled} onClick={() => tap("end_with_letter")}>
+          <button className="btn ghost" disabled={disabled} data-picked={picked("end_with_letter")} onClick={() => tap("end_with_letter")}>
             End and send a letter
           </button>
         </div>
