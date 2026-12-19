@@ -34,10 +34,79 @@
 
 /* ---------- Mission ---------- */
 
-.mission-facts {
-  display: grid;
-  gap: 18px;
+/* One entrance for the whole screen; the cards in it do not rise again on their own. */
+.mission {
+  animation: rise 320ms var(--ease) both;
 }
+.mission .card {
+  animation: none;
+}
+
+/* Two columns that stack on their own, the earlier calls under both. On a phone the parts interleave:
+   plan, limits, what Line knows, the run of the call, bills, earlier calls. */
+.mission-col {
+  display: contents;
+}
+.mission-body .plan {
+  order: 1;
+}
+.mission-body .controls {
+  order: 2;
+}
+.mission-body .target input {
+  margin-top: 1rem;
+}
+.mission-knows {
+  order: 3;
+}
+.mission-run {
+  order: 4;
+}
+.mission-bills {
+  order: 5;
+}
+.mission-calls {
+  order: 6;
+}
+@media (min-width: 50em) {
+  .mission-col {
+    display: grid;
+    gap: 3.5rem;
+    align-content: start;
+  }
+  .mission-calls {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 72em) {
+  .mission-body {
+    row-gap: 2.5rem;
+  }
+}
+
+/* A section's head: its title on a strong hairline, a figure or a note on the right. */
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule-strong);
+}
+.sec-head .section-title {
+  margin: 0;
+}
+.sec-aside {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .plan {
   grid-template-columns: 1fr auto;
   align-items: end;
@@ -50,6 +119,7 @@
 }
 .plan .receipt {
   grid-column: 1 / -1;
+  margin-top: 8px;
 }
 .plan .offer-price {
   grid-column: 2;
@@ -62,24 +132,41 @@
   font-size: 1.375rem;
   font-weight: 330;
 }
+@media (max-width: 37.5em) {
+  .plan {
+    grid-template-columns: 1fr;
+  }
+  .plan .offer-price {
+    grid-column: 1;
+    grid-row: auto;
+    font-size: 3.5rem;
+  }
+}
+
+/* What Line knows, as a ledger: the fact on the left, where it came from on the right. */
 .leverage {
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.leverage .card {
+.leverage li {
+  display: grid;
   gap: 12px;
-  padding: 16px 0 22px;
-  border-top-color: var(--rule);
+  min-width: 0;
+  padding: 18px 0 20px;
+  border-bottom: 1px solid var(--rule);
 }
-/* Wide: what Line found on the left, where it came from on the right, like a ledger. */
+.leverage li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 @media (min-width: 60em) {
-  .leverage .card {
+  .leverage li {
     grid-template-columns: minmax(0, 1fr) 15.5rem;
     column-gap: 32px;
   }
-  .leverage .card > .receipt {
+  .leverage li > .receipt {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
@@ -96,7 +183,46 @@
   transform: translateY(3px);
 }
 .leverage .offer-leverage {
+  margin-left: 28px;
   font-size: 0.875rem;
+}
+
+/* How Line will run the call: the transcript's line, drawn before the call; your move is the accent. */
+.mission-run,
+.mission-knows,
+.mission-bills,
+.mission-calls {
+  display: grid;
+  gap: 4px;
+}
+.mission-run {
+  gap: 22px;
+}
+.run-steps {
+  gap: 24px;
+}
+.run-steps > li {
+  gap: 4px;
+}
+.run-steps > li::before {
+  top: 3px;
+}
+.run-steps p {
+  max-width: 62ch;
+  margin: 0;
+  text-wrap: pretty;
+}
+.run-steps .item-meta b {
+  font-weight: 400;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.run-steps > li[data-you]::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.run-steps > li[data-you] .item-meta {
+  color: var(--accent);
 }
 
 .controls {
@@ -106,6 +232,9 @@
   .controls {
     position: sticky;
     top: 24px;
+  }
+  .mission-body .controls {
+    position: static;
   }
 }
 .target {
@@ -230,6 +359,199 @@
 .switch input:checked::after {
   transform: translateX(18px);
   background: var(--bg);
+}
+
+/* One call to action; the other ways in are a row under it. */
+.mission-actions {
+  display: grid;
+  gap: 10px;
+}
+.mission-actions .btn.primary {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+.mission-more {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mission-more .btn {
+  gap: 6px;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* The user's bills, soonest promo end first; this mission's bill in the ink, one ending soon in the accent. */
+.bill-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bill-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.bill-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.bill-name {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0;
+  font-weight: 380;
+}
+.bill-name .link {
+  min-height: 1.5rem;
+}
+.bill-list .bill-price {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 1.75rem;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bill-list .bill-price span {
+  margin-left: 3px;
+  font-size: 0.875rem;
+}
+.bill-meta {
+  grid-column: 1;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.bill-list li[data-soon] .bill-meta {
+  color: var(--accent);
+}
+.bill-list li[data-now] .bill-meta {
+  color: var(--text);
+}
+
+/* Earlier calls: a ledger, and what they saved so far under it. */
+.mission-calls {
+  gap: 14px;
+}
+.calls-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.calls-table :is(th, td) {
+  padding: 12px 16px 12px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+.calls-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.calls-table th {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  border-bottom-color: var(--rule-strong);
+}
+.calls-table td {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.calls-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.calls-date {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-stretch: 87.5%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.calls-table :is(.calls-date, .calls-who, .calls-saved) {
+  color: var(--text);
+}
+.calls-who {
+  font-weight: 380;
+  white-space: nowrap;
+}
+.calls-table tfoot td {
+  padding-top: 16px;
+  color: var(--text);
+  border-bottom: 0;
+}
+.calls-total {
+  font-size: 2.25rem;
+  font-weight: 280;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.calls-total span {
+  margin-left: 4px;
+  font-size: 0.9375rem;
+  font-weight: 330;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+/* A phone: each call is a row of date, business and saving, with the result under it. */
+@media (max-width: 37.5em) {
+  .calls-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .calls-table :is(tbody, tfoot) {
+    display: block;
+  }
+  .calls-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .calls-table td,
+  .calls-table tfoot td {
+    padding: 0;
+    border: 0;
+  }
+  .calls-table tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .calls-table .calls-min {
+    display: none;
+  }
+  .calls-table tfoot tr {
+    align-items: end;
+    border: 0;
+  }
+  .calls-table tfoot td:first-child {
+    grid-column: 1 / 3;
+  }
+}
+
+.mission-foot {
+  margin: 4rem 0 0;
+  padding-top: 18px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  border-top: 1px solid var(--rule);
 }
 
 /* ---------- Live call ---------- */

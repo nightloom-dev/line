@@ -21,7 +21,7 @@ Line places a phone call to a business on the user's behalf and lets the user st
 
 ## 2. Screens (built from OpenUI Lang)
 
-1. **Mission** (before the call). Built for the goal: current plan, leverage cards (competitor offers at the address, recent customer reports, applicable rules with a quote), target slider, red-line toggles, buttons: Call, Text instead, Scout first.
+1. **Mission** (before the call). Built for the goal: current plan, leverage cards (competitor offers at the address, recent customer reports, applicable rules with a quote), how Line will run the call (steps built from the leverage, the target and the red lines, so they change as the user moves them), target slider, red-line toggles, buttons: Call, then Text, Scout and Practice. Under them the user's bills (this mission's marked; another saved bill opens its own Mission) and earlier calls with what they saved. Until the browser has saved bills, the sample user's bills and calls stand in, labelled as sample data; a part with no data is left out.
 2. **Live call.** Status bar (menu path chips, hold timer, agent name), facts list that grows as the agent confirms things, buttons: Join the call, Hang up.
 3. **Decision cards** (one family, the model picks and fills one):
    - Offer: price, term, contract, price after the promo. Buttons: Accept, Counter (preset amounts), Mention leverage, Ask about after-promo price.

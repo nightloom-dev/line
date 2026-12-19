@@ -16,7 +16,7 @@ test("summary → follow up by email → preview → send → receipt", async ({
   });
 
   await page.goto("/?sample=stock-check&speed=40");
-  await page.getByRole("button", { name: "Call" }).click();
+  await page.getByRole("button", { name: "Call Riverside Cycles", exact: true }).click();
   await page.getByRole("button", { name: "12-speed, $89" }).click({ timeout: 15_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Call done. Here is what you got.", { timeout: 15_000 });
 

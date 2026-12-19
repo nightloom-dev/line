@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent, Start } from "@line/contract";
 import { httpTools } from "../tools/client";
-import { missionFor, type Bill } from "./billStore";
+import { loadBills, missionFor, type Bill } from "./billStore";
 import { Bills } from "./Bills";
 import { LiveCall } from "./LiveCall";
-import { customer, Mission, missions, type CallPlan } from "./Mission";
+import { customer, Mission, missions, permission, sampleAccount, type CallPlan } from "./Mission";
 import { Practice, personaFor, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
@@ -43,13 +43,6 @@ const fromHash = (hash: string): View => {
   return { at: "mission" };
 };
 
-/**
- * Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text;
- * Bills → Renegotiate → the same Mission, built for that bill; Mission → Practice → result → share link.
- */
-/** A permission the user may turn on ("may-…"), as opposed to a prohibition. */
-const permission = (r: { id: string }) => r.id.startsWith("may-");
-
 /** The mark: you and the business, and the line between. */
 export const Mark = () => (
   <svg width="28" height="14" viewBox="0 0 28 14" fill="none" aria-hidden>
@@ -74,6 +67,10 @@ export function App() {
   );
 }
 
+/**
+ * Mission → Live call → Summary, Mission → Scout → Live call → Summary, or Mission → Text;
+ * Bills → Renegotiate → the same Mission, built for that bill; Mission → Practice → result → share link.
+ */
 function Screen() {
   const [view, setView] = useState<View>(() => fromHash(location.hash));
   const [bill, setBill] = useState<Bill>(); // the bill being renegotiated, if any
@@ -127,10 +124,14 @@ function Screen() {
         onBack={toMission}
       />
     );
+  // The Mission shows the bills saved in this browser; until there are any, the sample user's bills and calls.
+  const saved = loadBills();
   return (
     <Mission
       key={bill?.id}
       mission={mission}
+      account={saved.length > 0 ? { bills: saved, calls: [] } : sampleAccount}
+      onBill={saved.length > 0 ? setBill : undefined}
       onBills={() => setView({ at: "bills" })}
       onPractice={mission.plan && (() => setView({ at: "practice" }))}
       onCall={(plan) => setView({ at: "call", plan, business: mission.business, phone, contact: mission.contact })}
