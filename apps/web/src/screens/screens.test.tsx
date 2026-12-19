@@ -7,7 +7,7 @@ import { ToolsError, Unreachable, type Tools } from "../tools/client";
 import { Bills } from "./Bills";
 import { loadBills, missionFor, saveBills } from "./billStore";
 import { HOLD_PHRASE_MS, LiveCall } from "./LiveCall";
-import { Mission, missions } from "./Mission";
+import { Mission, missions, promoLine, sampleAccount } from "./Mission";
 import { compare, Scout, statusLabel } from "./Scout";
 import { Summary } from "./Summary";
 
@@ -30,7 +30,7 @@ const isOffer1 = (e: ServerEvent) => e.type === "card" && e.id === "offer-1";
 const settle = () => act(async () => {});
 
 describe("Mission", () => {
-  it("shows the plan, leverage with receipts, and calls with the target and red lines", () => {
+  it("shows the plan, leverage with receipts, and calls with the target and red lines", async () => {
     const onCall = vi.fn();
     render(<Mission mission={missions["internet-bill"]} onCall={onCall} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Lower the internet bill at Brightwave Internet.");
@@ -38,23 +38,98 @@ describe("Mission", () => {
     expect(screen.getByText(/Cascade Fiber sells 500 Mbps/)).toBeTruthy();
     expect(screen.getByText("Monid web search")).toBeTruthy();
     expect(screen.getByText("$0.004")).toBeTruthy();
+    expect(screen.getByText("3 lookups · $0.017")).toBeTruthy();
     expect(screen.getByText(/price after any introductory period/)).toBeTruthy();
 
     fireEvent.change(screen.getByRole("slider"), { target: { value: "50" } });
-    expect(screen.getByText(/saves \$39\/mo/)).toBeTruthy();
+    expect(await screen.findByText(/saves \$39\/mo/)).toBeTruthy(); // the figure runs to the new value
     fireEvent.click(screen.getByRole("switch", { name: "No TV or phone bundle" }));
     fireEvent.click(screen.getByRole("switch", { name: "Line may say I will cancel" }));
 
-    expect((screen.getByRole("button", { name: "Text instead" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Scout first" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Call" }));
+    expect((screen.getByRole("button", { name: "Text" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Scout" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Call Brightwave Internet" }));
     expect(onCall).toHaveBeenCalledWith({ target: 50, redLines: ["no-contract", "keep-speed", "may-cancel"] });
+  });
+
+  it("the run of the call follows the target and the red lines", () => {
+    render(<Mission mission={missions["internet-bill"]} onCall={() => {}} />);
+    const steps = () =>
+      within(screen.getByRole("region", { name: "How Line will run the call" }))
+        .getAllByRole("listitem")
+        .map((li) => li.lastChild!.textContent);
+    expect(steps()).toEqual([
+      "Says it is an AI assistant calling for Alex Rivera, and that the call may be recorded.",
+      "Asks for the loyalty team: 4 customers got $50–55/mo there in the last 3 months.",
+      "Names Cascade Fiber: 500 Mbps for $45/mo at your address, no contract.",
+      "Asks the price after the promo. FCC broadband labels require providers to state it.",
+      "Holds out for $55/mo. A new contract, a speed under 500 Mbps, or a TV or phone bundle is refused before it is said. Won't say you'll cancel.",
+      "Each offer comes to you as a card. Nothing is agreed until you tap.",
+    ]);
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "48" } });
+    fireEvent.click(screen.getByRole("switch", { name: "No TV or phone bundle" }));
+    expect(steps()[4]).toBe("Holds out for $48/mo. A new contract or a speed under 500 Mbps is refused before it is said. Won't say you'll cancel.");
+    fireEvent.click(screen.getByRole("switch", { name: "Line may say I will cancel" }));
+    expect(steps()[4]).toBe(
+      "Holds out for $48/mo. A new contract or a speed under 500 Mbps is refused before it is said. May say you'll cancel if the offer stays above target.",
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "No new contract" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Keep 500 Mbps or faster" }));
+    expect(steps()[4]).toBe("Holds out for $48/mo. May say you'll cancel if the offer stays above target.");
   });
 
   it("a mission without a plan has no target slider", () => {
     render(<Mission mission={missions["stock-check"]} onCall={() => {}} />);
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.getAllByRole("switch")).toHaveLength(2);
+    expect(screen.getByText("A payment over the phone or an order instead of a hold is refused before it is said.")).toBeTruthy();
+  });
+
+  it("shows the user's bills, this mission's marked, and the earlier calls with what they saved", () => {
+    render(<Mission mission={missions["internet-bill"]} account={sampleAccount} onCall={() => {}} />);
+    const bills = within(screen.getByRole("region", { name: "Your bills" }));
+    expect(bills.getByText("$237.99/mo")).toBeTruthy();
+    const rows = bills.getAllByRole("listitem");
+    expect(rows.map((li) => li.querySelector(".label")!.textContent)).toEqual([
+      "Brightwave Internet",
+      "Kestrel Mobile",
+      "Ironside Fitness",
+      "Halcyon Stream",
+    ]);
+    expect(rows[0]!.textContent).toMatch(/This mission$/);
+    expect(rows.filter((li) => li.hasAttribute("data-now"))).toHaveLength(1);
+
+    const calls = within(screen.getByRole("region", { name: "Earlier calls" }));
+    expect(calls.getAllByRole("row")).toHaveLength(5); // the head, three calls, the total
+    expect(calls.getByText("3 calls, 32 minutes")).toBeTruthy();
+    expect(calls.getByText("$21")).toBeTruthy();
+    expect(calls.getByText("$252 a year so far, before this call.")).toBeTruthy();
+    expect(screen.getByText(/^Sample data:/)).toBeTruthy();
+  });
+
+  it("leaves out what it has no data for, and opens another saved bill's Mission", () => {
+    render(<Mission mission={missions["internet-bill"]} onCall={() => {}} />);
+    expect(screen.queryByRole("region", { name: "Your bills" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Earlier calls" })).toBeNull();
+    expect(screen.queryByText(/^Sample data:/)).toBeNull();
+    cleanup();
+
+    const onBill = vi.fn();
+    const saved = sampleAccount.bills.slice(0, 2);
+    render(<Mission mission={missions["internet-bill"]} account={{ bills: saved, calls: [] }} onBill={onBill} onCall={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Internet 500" })).toBeNull(); // this mission's bill
+    fireEvent.click(screen.getByRole("button", { name: "Unlimited, 2 lines" }));
+    expect(onBill).toHaveBeenCalledWith(saved[1]);
+    expect(screen.queryByRole("region", { name: "Earlier calls" })).toBeNull();
+  });
+
+  it("says a promo by how near its end is", () => {
+    const today = new Date(2026, 11, 19);
+    const bill = (promoEnds?: string) => ({ id: "b", name: "Plan", provider: "P", price: 1, promoEnds });
+    expect(promoLine(bill("2026-10-31"), today)).toEqual({ text: "Promo ended Oct 31", soon: true });
+    expect(promoLine(bill("2027-01-09"), today)).toEqual({ text: "Promo ends in 21 days, Jan 9", soon: true });
+    expect(promoLine(bill("2027-09-14"), today)).toEqual({ text: "Promo ends Sep 14, 2027", soon: false });
+    expect(promoLine(bill(), today)).toEqual({ text: "No promo end date", soon: false });
   });
 });
 
@@ -272,7 +347,7 @@ describe("Bills", () => {
     expect(screen.getByText("Your bills")).toBeTruthy(); // the plan's receipt
     expect(screen.queryByText("What Line knows")).toBeNull(); // no leverage yet
     expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("71");
-    fireEvent.click(screen.getByRole("button", { name: "Call" }));
+    fireEvent.click(screen.getByRole("button", { name: "Call Brightwave Internet" }));
     expect(onCall).toHaveBeenCalledWith({ target: 71, redLines: ["no-contract", "no-bundle"] });
   });
 

@@ -88,9 +88,14 @@ export function missionFor(bill: Bill, today = new Date()): Mission {
     leverage: [],
     target: { value: Math.round(bill.price * 0.8), min: Math.round(bill.price * 0.5) },
     redLines: [
-      { id: "no-contract", label: "No new contract", on: true },
-      { id: "no-bundle", label: "No new bundle or add-ons", on: true },
-      { id: "may-cancel", label: "Line may say I will cancel", on: false },
+      { id: "no-contract", label: "No new contract", on: true, refuses: "a new contract" },
+      { id: "no-bundle", label: "No new bundle or add-ons", on: true, refuses: "a new bundle or add-on" },
+      {
+        id: "may-cancel",
+        label: "Line may say I will cancel",
+        on: false,
+        says: { on: "May say you'll cancel if the offer stays above target.", off: "Won't say you'll cancel." },
+      },
     ],
     contact: bill.phone ? { phone: bill.phone } : undefined,
   };

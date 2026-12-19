@@ -4,7 +4,7 @@ const practiceNote = /^Practice · AI operator, no phone\./;
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 
 // The practice log at 40x reaches each card within 0.3 s and its result about 0.2 s after the last tap.
-test("add a bill → Renegotiate → Practice first → result card → open the share link", async ({ page, browser }) => {
+test("add a bill → Renegotiate → Practice → result card → open the share link", async ({ page, browser }) => {
   await page.goto("/?speed=40");
   await page.getByRole("button", { name: "Bills" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your bills, soonest promo end first.");
@@ -25,9 +25,12 @@ test("add a bill → Renegotiate → Practice first → result card → open the
   await bill.getByRole("button", { name: "Renegotiate" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Renegotiate Internet 500 at Brightwave Internet.");
-  await expect(page.getByText("Promo ends in 12 days")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Text instead" })).toBeEnabled(); // the bill has a phone
-  await page.getByRole("button", { name: "Practice first" }).click();
+  await expect(page.getByText("Promo ends in 12 days", { exact: true })).toBeVisible(); // the plan's note
+  // The Mission lists the saved bills now, not the sample user's: this one, marked as this mission.
+  await expect(page.getByRole("region", { name: "Your bills" }).getByRole("listitem")).toHaveText([/^Brightwave Internet.*This mission$/]);
+  await expect(page.getByRole("region", { name: "Earlier calls" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Text", exact: true })).toBeEnabled(); // the bill has a phone
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
 
   await expect(page.getByRole("note")).toHaveText(practiceNote);
   await expect(page.getByRole("region", { name: "Call status" })).toContainText("Practice");

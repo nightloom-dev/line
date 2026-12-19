@@ -6,7 +6,7 @@ const sampleNote = /^Sample call · nothing is dialed\./;
 // stock-check replay reaches its card about 6 s after the row tap.
 test("mission → scout first → tiles → table → tap a row → sample call → summary", async ({ page }) => {
   await page.goto("/?sample=stock-check&speed=4");
-  await page.getByRole("button", { name: "Scout first" }).click();
+  await page.getByRole("button", { name: "Scout", exact: true }).click();
   await page.getByRole("button", { name: "Find places" }).click();
   await expect(page.getByRole("note")).toContainText("Demo data");
   await page.getByRole("checkbox", { name: /Riverside Cycles/ }).check();

@@ -10,8 +10,11 @@ apps/web/                  unwinned  browser app: screens, card library, OpenUI 
   src/cards/                         Offer, InfoRequest, Choice, DeadEnd, FactList, Receipt, Summary, Card (renders
                                      OpenUI Lang, emits taps, reads a finished card's props), Gallery (dev page
                                      with every card)
-  src/screens/                       Mission, LiveCall, Summary, Scout, Bills, Practice, App (Mission → Live call
-                                     → Summary, or Mission → Scout → Live call, or Mission → Text), screens.css;
+  src/screens/                       Mission (the plan, what Line knows, how Line will run the call, the limits,
+                                     the user's bills and earlier calls; the sample missions and the sample
+                                     user's bills and calls), LiveCall, Summary, Scout, Bills, Practice, App
+                                     (Mission → Live call → Summary, or Mission → Scout → Live call, or
+                                     Mission → Text), screens.css;
                                      TextThread (Text mode: SMS thread, offers as cards), FollowUp (email or
                                      letter from the Summary: preview, then send); Bills (the board: add, edit,
                                      remove, by promo end), billStore.ts (bills in localStorage under a
@@ -82,7 +85,7 @@ browser ── /ws/call/:id ────► services/call  ◄── /twiml, /st
 - **Scout:** web `/api/tools/lookup` (places) → `/api/tools/scout` with place ids (the tools service dials only numbers its lookup listed) → Monid `place-calls` (up to 5) → polling `/api/tools/scout?calls=` → transcripts → comparison table → tap a row starts a steered call. `/api/tools/scout/stop` hangs one call up.
 - **Text:** web → `/api/tools/sms` → Monid `send-messages`, then `list-messages` polling → the same cards. Until the brain takes texts, a fixed rule in `TextThread` turns a monthly price into an Offer card; other texts stay plain messages. A tap or a quick reply only drafts the text; only Send sends it, with a request id (one text per send, even when repeated).
 - **Follow-up:** Summary → `/api/tools/email/preview` or `/letter/preview` → the user edits and approves → `/email/send` or `/letter/send` with a request id (a letter asks a second time) → receipt. In development without the tools service the preview is the labelled demo and sending is off.
-- **Bills:** Mission → Bills (or `#bills`) ⇄ localStorage, nothing on a server → Renegotiate → the Mission built for that bill → the usual call → its Summary saves the new price and promo end back to the bill.
+- **Bills:** Mission → Bills (or `#bills`) ⇄ localStorage, nothing on a server → Renegotiate → the Mission built for that bill → the usual call → its Summary saves the new price and promo end back to the bill. The Mission lists the saved bills too (the sample user's until there are any), and a saved bill there opens its Mission.
 - **Practice:** Mission "Practice first" (or `#practice`) → web → `/ws/call/:id` with `start` carrying a persona → `services/call` lets the brain play the operator instead of Twilio; the screen is the live-call screen. With `?live` the Practice screen sends that `start` with a persona built from the mission's plan (the floor, 62% of the price, is never shown); without it, the web replays the recorded practice log. The result card's share link, `/#practice-result?from=89&to=55&moves=3`, holds only the result; opening it shows the card read-only with "Try it yourself".
 
 ## Stack
