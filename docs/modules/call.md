@@ -1,10 +1,11 @@
 # services/call
 
-Process 1: the live call. The browser steers it over a WebSocket; Twilio [ConversationRelay](https://www.twilio.com/docs/voice/conversationrelay) does speech-to-text, text-to-speech, end of turn and barge-in, and talks to us in text. So there is no audio in this service and no separate speech module.
+Process 1: the live call. The browser steers it over a WebSocket; Twilio [ConversationRelay](https://www.twilio.com/docs/voice/conversationrelay) does speech-to-text, text-to-speech, end of turn and barge-in, and talks to us in text. So on Twilio there is no audio in this service and no separate speech module. On SignalWire (`LINE_PHONE=signalwire`, [below](#the-signalwire-line)) the call's audio comes here, and `src/signalwire.ts` speaks the same relay messages for it.
 
 ```sh
 npm start     # http://127.0.0.1:5303 (CALL_PORT to change); reads the repo root .env
-npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripted brain; no network
+npm test      # vitest: fake Twilio and SignalWire REST, fake ConversationRelay client, fake SignalWire media
+              # stream and ElevenLabs sockets, scripted brain; no network
 ```
 
 ## Routes
@@ -12,9 +13,9 @@ npm test      # vitest: fake Twilio REST, fake ConversationRelay client, scripte
 | Route | From | What |
 | --- | --- | --- |
 | `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Accepted only with a loopback `Host`, a loopback `Origin` (or none) and no Cloudflare headers, so neither the public tunnel nor another page in the browser can start a call. |
-| `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true" reportInputDuringAgentSpeech="any" elevenlabsTextNormalization="on"/></Connect>`. Default STT and TTS providers; what the other side says over Line is still reported, and amounts are read out as words. |
+| `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` (or SignalWire's `X-SignalWire-Signature`) checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true" reportInputDuringAgentSpeech="any" elevenlabsTextNormalization="on"/></Connect>`. Default STT and TTS providers; what the other side says over Line is still reported, and amounts are read out as words. |
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
-| `WS /relay/:id` | Twilio ConversationRelay | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
+| `WS /relay/:id` | Twilio ConversationRelay, or SignalWire's media stream | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
 | `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
 | `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only a call's own lines are voiced, each twice at most and none over 600 characters; the rest get 404, and after one line that fails the page uses the browser's voice for the rest of the call. Same loopback rule. |
 
@@ -51,14 +52,37 @@ The page plays Line's lines one after another and closes the microphone while Li
 
 The relay on this line is accepted only from this machine. Hanging up before the answer sends `over` to the page.
 
+## The SignalWire line
+
+`LINE_PHONE=signalwire` puts [SignalWire](https://signalwire.com/docs/compatibility-api) in Twilio's place. Its Compatibility (LaML/cXML) API is Twilio's: the same REST call, the same webhooks and the same signature (base64 HMAC-SHA1 of the URL and the sorted form fields, `X-SignalWire-Signature`, keyed with the project's Signing Key instead of the API token). It has no ConversationRelay, only a bidirectional media stream ([`<Connect><Stream>`](https://signalwire.com/docs/compatibility-api/cxml/reference/voice/stream): μ-law 8 kHz frames over a WebSocket, `media`, `mark`, `clear` and `dtmf` back). So the speech moves into this service, `src/signalwire.ts`, and the session does not know the difference:
+
+1. `start`: `POST https://<space>/api/laml/2010-04-01/Accounts/<project id>/Calls.json` (basic auth project id and API token; `To`, `From`, `Url`, `StatusCallback`; no `TimeLimit`, which SignalWire does not have).
+2. `POST /twiml/:id` answers `<Connect><Stream url="wss://<PUBLIC_URL host>/relay/:id"><Parameter name="greeting" value="<opening line>"/></Stream></Connect><Hangup/>`. The `<Hangup/>` hangs up a call whose stream dropped, whatever happened to this service.
+3. The stream's `start` becomes the relay `setup`, and the greeting from its parameter is said; talking over it does not cut it (the disclosure is heard whole), as `welcomeGreetingInterruptible="none"` did.
+4. What the other side says: every `media` frame goes to [ElevenLabs realtime speech-to-text](https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime) (`scribe_v3_live`, `audio_format=ulaw_8000`, `commit_strategy=turn_prediction`: the model commits when it predicts the turn is over, or after 1.5 s of silence). A `partial_transcript` becomes `prompt` with `last:false`, a `committed_transcript` becomes `prompt` with `last:true`.
+5. What Line says: each `text` goes to ElevenLabs text-to-speech (`src/voice.ts`, the same voice as the browser line, `output_format=ulaw_8000`) and streams into the call as `media` frames, one line after another.
+6. Barge-in: a transcript while Line's audio is still playing sends `clear` to SignalWire, drops the lines not yet said, and sends the session `interrupt` with the words heard so far (estimated from the time played).
+7. `sendDigits` becomes one `dtmf` message per key (`w` waits half a second); a key the other side presses becomes `dtmf`. `end` closes the stream, and the call goes on to `<Hangup/>`.
+
+### Set it up
+
+1. Sign up at signalwire.com and create a Space; its address, `<name>.signalwire.com`, is `SIGNALWIRE_SPACE_URL`.
+2. Leave trial mode: add a card and at least $5 of credit. A trial Space calls only its own and verified numbers, and never abroad.
+3. Phone Numbers: buy a US number; it is `SIGNALWIRE_FROM_NUMBER` (E.164). Outbound calls take their cXML from the `Url` this service sends, so the number's own call handler does not matter; if the form asks, choose the LaML/cXML webhook handler, not a Relay application or a SWML script.
+4. API Credentials: the Project ID is `SIGNALWIRE_PROJECT_ID`; create an API token with the Voice (calling) scope for `SIGNALWIRE_API_TOKEN`; Signing Key, Show, is `SIGNALWIRE_SIGNING_KEY`.
+5. Calls outside the US and Canada: a Space starts with the US and Canada only. Send the [International Services request](https://forms.signalwire.me/International-Services-Request.html) (not granted to a trial Space); once it is approved, Space menu (top left), Space Settings, Geographic Permissions: tick the country. Until then the REST call fails with `not_routable` ([SignalWire: international support](https://signalwire.com/docs/platform/how-to-enable-international-services)).
+6. `ELEVENLABS_API_KEY`: a key allowed both speech-to-text and text-to-speech.
+7. In the root `.env`: `LINE_PHONE=signalwire`, the five `SIGNALWIRE_*` names, `ELEVENLABS_API_KEY`, `PUBLIC_URL` (the tunnel, as for Twilio) and `CALL_TO` with your own phone for the first call. Then as for Twilio: the tunnel, `npm run dev`, `http://localhost:5281/?live`, Call.
+
 ## Settings (root `.env`)
 
 | Name | What |
 | --- | --- |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | the account and the number calls come from |
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
-| `LINE_PHONE` | `browser`: the browser line above; the Twilio settings are not read |
-| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | optional, browser line only: Line's voice from ElevenLabs; the voice defaults to "Sarah" |
+| `LINE_PHONE` | `browser`: the browser line above; `signalwire`: the SignalWire line; otherwise Twilio. The other lines' settings are not read. |
+| `SIGNALWIRE_SPACE_URL`, `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SIGNING_KEY`, `SIGNALWIRE_FROM_NUMBER` | the SignalWire line: the Space (`<name>.signalwire.com`), the project and its API token, the key webhooks are signed with, the number calls come from |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Line's voice from ElevenLabs, the voice defaults to "Sarah": optional on the browser line; required on the SignalWire line, which also hears the call with it |
 | `CALL_PORT` | default 5303 |
 | `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |
@@ -72,6 +96,7 @@ The relay on this line is accepted only from this machine. Hanging up before the
 - The service dials the number the web sends (SPEC §6 business lines only is not checked here yet); `CALL_TO` pins it for the demo.
 - The relay handshake is not signature-checked: the call id is a random UUID only Twilio and the browser know, and the relay is taken only after Twilio fetched that call's TwiML.
 - One process, sessions in memory: a restart drops live calls.
+- SignalWire line: how much of an interrupted line was heard is estimated from the time it played, word by word; ElevenLabs' `/stream/with-timestamps` would make it exact. If the speech-to-text socket fails mid-call the session logs it and the call goes on deaf until someone hangs up. Keys are sent back to back; SignalWire does not document how it spaces them.
 
 ## Roadmap: join the call
 
