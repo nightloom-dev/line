@@ -131,6 +131,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
   DeadEnd: the business refuses or cannot help with the goal.
   No card for greetings, small talk, menus, hold, "let me check", questions answered by the goal, or the business confirming what Line just accepted.
+No fact about the business's own name: it is known, and speech recognition mishears it.
 Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
 
 const plain = (s: string) => s.trim().replace(/[.\s]+$/, "").toLowerCase();
@@ -321,6 +322,7 @@ const SummaryOut = z.object({
   before: z.number().nullable(),
   after: z.number().nullable(),
   remindOn: z.string().nullable(),
+  facts: z.array(z.string()),
 });
 const summaryFormat = zodOutputFormat(SummaryOut);
 
@@ -332,11 +334,12 @@ export async function summaryFor(m: Mission, transcript: Turn[], facts: string[]
   const today = new Date().toISOString().slice(0, 10);
   const text = await ask(
     `You write the result of a phone call Line, an AI assistant, made for a customer. Return JSON:
-- outcome: what the call achieved, one sentence, only what the business confirmed.
+- outcome: what the call achieved, one sentence, only what the business confirmed. A discount ("$20 off") is stated as the monthly price it leads to when the price before the call is known ("Internet 500 lowered from $89 to $69 a month"); when it is not known, say plainly that it is $20 a month off and the new price was not stated.
 - agent: the business's agent name and team as they said it, else null.
 - confirmation: the confirmation or reference number, else null. Its letters in capitals, here and in outcome: the transcript comes from speech recognition, which writes "bw4471" for BW4471.
-- before, after: monthly USD price before the call and the price agreed on the call, else null. after only if a deal was agreed.
+- before, after: monthly USD price before the call and the price agreed on the call, else null. after only if a deal was agreed; for an agreed discount, before minus the discount.
 - remindOn: YYYY-MM-DD to check back (two weeks before an agreed promo ends), else null. Today is ${today}.
+- facts: the 3 to 7 facts the outcome rests on, each once, short: the final offer and its conditions (price, contract, term), what Line would not agree to and why, the confirmation number, who agreed (name, team). Merge facts that say the same thing; when they disagree the later one wins, and an offer that was replaced is left out. The business is ${m.business}: never name it as speech recognition misheard it.
 Never invent anything.`,
     `${missionText(m)}\n\nFacts confirmed on the call:\n${facts.map((f) => `- ${f}`).join("\n") || "- none"}\n\nTranscript:\n${transcriptText(transcript)}`,
     300,

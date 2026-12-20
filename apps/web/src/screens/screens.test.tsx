@@ -272,6 +272,18 @@ describe("Summary", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it("shows only the facts the summary kept, when it kept some", async () => {
+    const events: ServerEvent[] = [
+      { type: "fact", id: "fact-1", text: "Business offered $70 a month", at: 1 },
+      { type: "fact", id: "fact-2", text: "Sam offered $70 a month", at: 2 },
+      { type: "summary", openui: 'root = Summary("Lowered to $69/mo", null, "BW4479", 89, 69, null, ["$20/mo off, no contract", "Confirmation BW4479"])', at: 3 },
+    ];
+    render(<Summary events={events} business="Brightwave Internet" onDone={() => {}} />);
+    const list = within(await screen.findByRole("complementary"));
+    expect(list.getByText("$20/mo off, no contract")).toBeTruthy();
+    expect(list.queryByText("Sam offered $70 a month")).toBeNull();
+  });
+
   it("after a call for a saved bill, saves the new price and promo end back to it", async () => {
     localStorage.clear();
     const bill = { id: "b1", name: "Internet 500", provider: "Brightwave Internet", price: 89, promoEnds: "2026-10-31" };

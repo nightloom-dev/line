@@ -108,4 +108,5 @@ export const SummaryProps = z.object({
   before: z.number().optional().describe("Monthly price in USD before the call"),
   after: z.number().optional().describe("Monthly price in USD agreed on the call"),
   remindOn: z.string().optional().describe("Date to check back, YYYY-MM-DD, e.g. two weeks before a promo ends"),
+  facts: z.array(z.string()).optional().describe("The few facts the outcome rests on, merged, each once; shown beside the card"),
 });

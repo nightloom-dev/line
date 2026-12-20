@@ -190,6 +190,8 @@ describe("summary", () => {
       typeName: "Summary",
       props: { outcome: "Internet 500 lowered to $50/mo", confirmation: "BW-48213-K", before: 89, after: 50, remindOn: "2027-12-14" },
     });
+    answer({ outcome: "Lowered to $69/mo", agent: null, confirmation: "BW4479", before: 89, after: 69, remindOn: null, facts: ["$20/mo off Internet 500, no contract", "Confirmation BW4479"] });
+    expect(parse(await summaryFor(mission, [], [])).props).toMatchObject({ after: 69, facts: ["$20/mo off Internet 500, no contract", "Confirmation BW4479"] });
     answer({ outcome: "", agent: null, confirmation: null, before: null, after: null, remindOn: "next week" });
     expect(await summaryFor(mission, [], [])).toBe('root = Summary("Call with Brightwave Internet ended")');
   });
