@@ -53,8 +53,8 @@ afterEach(() => {
   }
 });
 
-const start = async (extra: NodeJS.ProcessEnv = {}) => {
-  call = createCallServer({ brain: stub, env: { ...env, ...extra }, holdMs: 60_000 });
+const start = async (extra: NodeJS.ProcessEnv = {}, brain: typeof stub = stub) => {
+  call = createCallServer({ brain, env: { ...env, ...extra }, holdMs: 60_000 });
   base = await listen(call);
 };
 
@@ -166,6 +166,32 @@ it("answers every turn that gets no card, and re-introduces Line to someone new;
   await agent.until((all) => all.some((m) => /^Someone new/.test(m.content ?? "")));
   expect(agent.got.at(-1)).toMatchObject({ response_id: 4 });
   expect(agent.got.at(-1)!.content).toMatch(/AI assistant calling for Alex Rivera, what we want \(Lower the internet bill, \$55 a month, No new contract\) and where things stand \(Offered \$70\/mo\)/);
+  // The same name again is not someone new: the user is still deciding on the offer, so Line holds.
+  said(5, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month. Hi, this is Dana from the loyalty team. Yes, this is Dana.");
+  await agent.until((all) => all.some((m) => m.response_id === 5));
+  expect(agent.got.at(-1)!.content).toBe("One moment, please.");
+  expect(agent.got.filter((m) => /^Someone new/.test(m.content ?? ""))).toHaveLength(1);
+});
+
+it("says one line per turn: a reply still being prepared is dropped once Line says something else", async () => {
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  await start({}, { ...stub, lineForSay: async (m, t, text) => (/^Answer what/.test(text) && (await slow), stub.lineForSay(m, t, text)) });
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000005");
+  web.send({ type: "start", mission });
+  await until(() => requests.length === 1);
+  const agent = await socket<RetellOut>("/retell/llm/call_1abc");
+  await agent.until((all) => all.length >= 2);
+  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "How can I help you today?" }] });
+  await web.until((all) => all.some((e) => e.type === "utterance" && e.text === "How can I help you today?"));
+  web.send({ type: "say", text: "I'd like to lower my bill." });
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(agent.got.filter((m) => m.response_type === "response" || m.response_type === "agent_interrupt").map((m) => m.content)).toEqual([
+    stub.openingLine(mission),
+    "I'd like to lower my bill.",
+  ]);
 });
 
 it("stops a call that is still ringing, and ends one Retell reports as never answered", async () => {

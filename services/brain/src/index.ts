@@ -17,8 +17,8 @@ export type Heard = {
   menu?: { digits: string; step: string };
   facts: string[];
   card?: Card;
-  /** A different person or team just came on the line: they do not know the call yet. */
-  transfer?: true;
+  /** The name or team of someone who just came on the line and was not on it before (a transfer). */
+  newPerson?: string;
 };
 export type Persona = { company: string; product: string; price: number; floor: number; style: string };
 type Line = { text: string } | { refused: string };
@@ -120,12 +120,12 @@ const HeardOut = z.object({
   step: z.string().nullable(),
   facts: z.array(z.string()),
   card: ModelCard.nullable(),
-  transfer: z.boolean(),
+  newPerson: z.string().nullable(),
 });
 const heardFormat = zodOutputFormat(HeardOut);
 
 const hearSystem = `You listen to a phone call that Line, an AI assistant, makes to a business for a customer. You read what the business just said and return JSON.
-- transfer: true when a different person or team just came on the line (a transfer, a supervisor, "loyalty team, this is Dana", a new greeting mid-call), else false.
+- newPerson: the name or team of someone who just came on the line and was not on it before: after a transfer, a supervisor, a new greeting with a new name ("Loyalty team, this is Dana" → "Dana, loyalty team"). The first person who answers the call counts too. null when the same person goes on, repeats or corrects their name, or speech recognition garbles it ("It's just Zint" from Jordan is null).
 - state: "menu" for an automated phone menu, "hold" for hold music or "please hold", "human" when a person speaks, else null.
 - press, step: when a phone menu lists options, the DTMF digits that lead toward the goal, and a step like "pressed 2 — billing". Else null.
 - facts: new concrete facts the business just stated (prices, dates, names, plan names, policies, confirmation numbers), each a short phrase. Skip known facts. [] if none.
@@ -133,7 +133,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
   Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". contract: true only when this price itself requires a contract, commitment or agreement; false when they say it needs none; null when they do not say. term and contract describe this price only: "The best I can do is $74, and with a two-year term I could go lower" is price 74, term null, contract null. leverage: copy one known fact that helps get a lower price, or null. A price the business offers or agrees to in answer to Line's counter ("I can do fifty-eight dollars a month") is a new Offer too, whether said in digits or in words: the customer has to accept or counter it.
   InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
-  DeadEnd: the business refuses or cannot help with the goal.
+  DeadEnd: the business clearly refuses or cannot help with the goal. A short answer (yes, no, nope, sure) is read against the exact question Line asked last: "Nope" to "no TV or phone bundle, right?" means no bundle, which is no refusal. An answer that could mean either is no card: Line asks again.
   No card for greetings, small talk, menus, hold, "let me check", questions answered by the goal, or the business confirming what Line just accepted.
 No fact about the business's own name: it is known, and speech recognition mishears it.
 Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
@@ -185,8 +185,10 @@ export async function hear(m: Mission, transcript: Turn[], utterance: string, pa
   if (state) heard.state = state;
   if (typeof out.press === "string" && /^[0-9*#]{1,8}$/.test(out.press))
     heard.menu = { digits: out.press, step: typeof out.step === "string" && out.step ? out.step : `pressed ${out.press}` };
-  if (out.transfer === true) heard.transfer = true;
-  if (out.card != null) {
+  if (typeof out.newPerson === "string" && out.newPerson.trim()) heard.newPerson = out.newPerson.trim();
+  // A bare yes or no is never a dead end on its own: what it refuses depends on how the question was put.
+  const bare = /^\W*(?:yes|yeah|yep|yup|no|nope|nah|correct|right|sure|not really)\W*$/i.test(utterance);
+  if (out.card != null && !(bare && (out.card as { kind?: string }).kind === "DeadEnd")) {
     const card = cardFrom(m, out.card, utterance);
     if (card) heard.card = card;
   }
@@ -213,7 +215,7 @@ function checked(line: string, agreesTo: string[], m: Mission): Line {
  * A tap on a card → the line Line says. Fixed wording, no model: fast, and it says no more than the tap.
  * A secret (InfoRequest `send`) is spoken once and appears nowhere else: not in logs, not in a refusal.
  */
-export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, action: string, tapValue?: string | number): Promise<Line> {
+export async function lineForTap(m: Mission, transcript: Turn[], card: Card, action: string, tapValue?: string | number): Promise<Line> {
   // The contract's tap value is a string or a number (a counter price).
   const value = tapValue == null ? undefined : String(tapValue);
   const c = readCard(card.openui);
@@ -226,7 +228,9 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
         const terms = p.contract == null && noContract(m.redLines) ? "That works as long as there's no new contract" : "That works";
         // A title that already names its price ("Internet 500 at $73 a month") is not given a second one.
         const what = p.title.includes("$") ? spoken(p.title) : `${p.title} at ${money(p.price)} a month`;
-        return checked(`${terms}: ${what}. Please apply it, and could you give me a confirmation number?`, [
+        // A confirmation number is asked for once a call, and not after the business said it has none.
+        const asked = transcript.some((t) => /confirmation|reference number/i.test(t.text));
+        return checked(`${terms}: ${what}. Please apply it${asked ? "." : ", and could you give me a confirmation number?"}`, [
           p.title,
           p.term ?? "",
           ...(p.contract ? ["a contract"] : []),
@@ -258,6 +262,10 @@ export async function lineForTap(m: Mission, _transcript: Turn[], card: Card, ac
     // Choosing anything but a "no" agrees to the question too ("Do you want the 2-year contract?" → "Yes").
     // An either/or question is answered by the option itself, which is always checked.
     const yes = /^\W*(?:yes|yeah|yep|sure|ok(?:ay)?)\b/i.test(value) || (affirms.test(value) && !/\bor\b/i.test(c.props.question));
+    // An option that is an instruction ("No, counter with a lower price") is not said as it is written: the model
+    // turns it into Line's words, a counter into a concrete price, under the same red lines.
+    if (/^\W*(?:yes|no)\b\W+\w+\s+\w+|\b(?:counter|ask|request|decline|transfer|cancel|negotiate|push|escalate)\b/i.test(value))
+      return lineForSay(m, transcript, `In answer to "${c.props.question}" the customer picked "${value}". Say it as Line's next line in natural words; a counter names one concrete monthly price (the target if it is below the current offer, else a small step down).`);
     return checked(`${spoken(value)}, please.`, yes ? [asStatement(c.props.question)] : [], m);
   }
   if (c.kind === "DeadEnd") {
@@ -347,7 +355,8 @@ export async function summaryFor(m: Mission, transcript: Turn[], facts: string[]
 - facts: the 3 to 7 facts the outcome rests on, each once, short: the final offer and its conditions (price, contract, term), what Line would not agree to and why, the confirmation number, who agreed (name, team). Merge facts that say the same thing; when they disagree the later one wins, and an offer that was replaced is left out. The business is ${m.business}: never name it as speech recognition misheard it.
 Never invent anything.`,
     `${missionText(m)}\n\nFacts confirmed on the call:\n${facts.map((f) => `- ${f}`).join("\n") || "- none"}\n\nTranscript:\n${transcriptText(transcript)}`,
-    300,
+    // An outcome, slots and up to seven facts: 300 tokens cut the JSON short, and a cut answer is no summary.
+    800,
     summaryFormat,
   );
   const out = json(text) ?? {};

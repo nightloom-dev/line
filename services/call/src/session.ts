@@ -74,6 +74,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let lastHold = 0; // when Line last said a hold phrase
   let lastCard: string | undefined; // the card shown last: while it is not tapped, the user is deciding
   let turnsHeard = 0; // turns the other side finished, counted as they arrive (before the brain reads them)
+  let linesSaid = 0; // lines Line has said: a reply prepared before the latest one is not said
+  const people = new Set<string>(); // who has been on the line, by first name or team, lower case
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
@@ -111,6 +113,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
    */
   const speak = (text: string, { shown = text, answer = true } = {}) => {
     const said: Turn = { speaker: "line", text: shown };
+    linesSaid++;
     if (shown !== text) masked.add(said);
     transcript.push(said);
     emit({ type: "utterance", speaker: "line", text: shown, final: true });
@@ -143,10 +146,12 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         // A slow or failed answer from the model must not lose what the business said: a hold phrase covers
         // one more try at the same words, with more time.
         const m = mission;
-        const heard = await brain.hear(m, before, text).catch((error) => {
+        // The facts heard so far count as known, so the brain does not report them again in other words.
+        const known = { ...m, facts: [...m.facts, ...facts] };
+        const heard = await brain.hear(known, before, text).catch((error) => {
           stall(error);
           if (ended) return;
-          return brain.hear(m, before, text, true).catch((again) => {
+          return brain.hear(known, before, text, true).catch((again) => {
             console.error("call: the brain failed twice on one turn", again instanceof Error ? again.message : again);
           });
         });
@@ -156,7 +161,11 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const business = mission?.business;
         heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
         if (heard.card) show(heard.card);
-        else if (!persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, Boolean(heard.transfer));
+        // Someone new is introduced to the call once; the first person who answers already heard the greeting.
+        const who = heard.newPerson?.toLowerCase().match(/[a-z]+/)?.[0];
+        const newcomer = Boolean(who && people.size > 0 && !people.has(who));
+        if (who) people.add(who);
+        if (!heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, newcomer);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
@@ -166,24 +175,33 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
 
   /**
    * A finished turn with no card is never left unanswered (live calls; the practice operator always goes on).
-   * A new person on the line hears who is calling, for whom, what for and where things stand. Otherwise, while
-   * the user decides on a card Line holds; with no card waiting it answers briefly and steers back to the goal.
-   * The line goes through lineForSay, so red lines hold; it is dropped when the other side spoke again meanwhile.
+   * Someone new on the line hears who is calling, for whom, what for and where things stand. Otherwise, while
+   * the user decides on a card, Line holds; with no card waiting it answers briefly and steers back to the goal.
    */
-  const reply = (m: Mission, transfer: boolean) => {
+  const reply = (m: Mission, newcomer: boolean) => {
     const deciding = lastCard !== undefined && !spent.has(lastCard);
-    if (deciding && !transfer) return hold();
+    if (deciding && !newcomer) return hold();
     const want = [m.goal, m.target && `$${m.target} a month`, ...m.redLines].filter(Boolean).join(", ");
-    const ask = transfer
-      ? `Someone new is on the line. Say briefly that Line is an AI assistant calling for ${m.customer}, what we want (${want}) and where things stand (${facts.slice(-3).join("; ") || "nothing offered yet"}).`
-      : `Answer what they just said in one short sentence and keep the call moving toward what we want (${want}). Answer a question only from the known facts. Do not accept or refuse an offer, and do not repeat what Line already said.`;
-    const at = turnsHeard;
+    say(
+      m,
+      newcomer
+        ? `Someone new is on the line. Say briefly that Line is an AI assistant calling for ${m.customer}, what we want (${want}) and where things stand (${facts.slice(-3).join("; ") || "nothing offered yet"}).`
+        : `Answer what they just said in one short sentence and keep the call moving toward what we want (${want}). Answer a question only from the known facts; when their answer could mean either, ask one short question to make it clear. Do not accept or refuse an offer. Do not ask again for anything they already answered or said they cannot give. If Line's last line already answers it, say nothing.`,
+    );
+  };
+
+  /**
+   * One line from the brain on Line's own initiative, through lineForSay, so red lines hold. It is dropped when the
+   * other side said more, or Line said something else, while it was prepared: one line per turn.
+   */
+  const say = (m: Mission, ask: string, orElse?: () => void) => {
+    const [turnsAt, linesAt] = [turnsHeard, linesSaid];
     brain
       .lineForSay(m, [...transcript], ask)
       .then((line) => {
-        const stale = turnsHeard !== at; // they said more meanwhile: that turn gets its own answer
-        if ("refused" in line) return void console.log("call: no reply to a turn:", line.refused);
-        if (!ended && !stale) speak(line.text);
+        if (ended || turnsHeard !== turnsAt || linesSaid !== linesAt) return;
+        if ("text" in line) speak(line.text);
+        else orElse?.();
       })
       .catch(stall);
   };
@@ -193,16 +211,23 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     lastCard = card.id;
     const expiresAt = card.expiresAt ? Date.parse(card.expiresAt) : NaN;
     emit({ type: "card", id: card.id, openui: card.openui, ...(Number.isFinite(expiresAt) && { expiresAt }) });
-    // SPEC §5: no tap within 3 s → a hold phrase; then one every few seconds, three at most, so the other side
-    // never hears a long silence while the user decides.
-    // ponytail: live calls only, the practice operator never hangs up on silence.
+    // SPEC §5: no tap within 3 s → a hold phrase. While the user still decides, every few seconds after that Line
+    // keeps the line alive with something that says where things are, so the other side never waits in silence.
+    // ponytail: live calls only, the practice operator never hangs up on silence; six at most (about a minute),
+    // after that the user has walked away and the call waits.
     clearTimeout(holdTimer);
-    let held = 0;
-    const again = () => {
-      hold();
-      if (++held < 3) holdTimer = setTimeout(again, holdMs + 1000);
+    if (persona) return;
+    let kept = 0;
+    const keepAlive = () => {
+      if (ended || spent.has(card.id) || lastCard !== card.id) return;
+      const m = mission!;
+      say(m, "The customer is still deciding. Keep the line alive in one short sentence: what Line is checking with the customer, or where things stand. Do not accept, refuse or counter anything, and do not repeat Line's last line.", hold);
+      if (++kept < 6) holdTimer = setTimeout(keepAlive, holdMs + 5000);
     };
-    if (!persona) holdTimer = setTimeout(again, holdMs);
+    holdTimer = setTimeout(() => {
+      hold();
+      holdTimer = setTimeout(keepAlive, holdMs + 5000);
+    }, holdMs);
   };
 
   /** A tap or free text became a line: speak it, or show why Line will not say it. */

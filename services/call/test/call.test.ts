@@ -241,7 +241,7 @@ it("steers a live call: menu digits, a card, a tap spoken, a refused line kept s
   expect(transcript[0]).toEqual({ speaker: "line", text: "Hi, this is" });
 });
 
-it("says the hold phrase once, 3 s after a card nobody tapped", async () => {
+it("holds 3 s after a card nobody tapped, then keeps the line alive every 8 s until the tap", async () => {
   const { web, relay } = await liveCall("00000000-0000-4000-8000-000000000004");
   await web.until(has("utterance"));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -251,8 +251,16 @@ it("says the hold phrase once, 3 s after a card nobody tapped", async () => {
   expect(relay.got).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
   await relay.until(has("text"));
-  await vi.advanceTimersByTimeAsync(10_000);
   expect(relay.got).toEqual([{ type: "text", token: stub.holdPhrase(), last: true }]);
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(relay.got).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await relay.until((all) => all.length === 2);
+  expect(relay.got[1]!).toMatchObject({ type: "text", token: expect.stringMatching(/^The customer is still deciding/) });
+  web.send({ type: "tap", cardId: "offer-65", action: "counter", value: 50 });
+  await relay.until((all) => all.length === 3);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(relay.got.map((m) => (m as { token?: string }).token)).toEqual([stub.holdPhrase(), expect.any(String), counter]);
 });
 
 it("speaks an InfoRequest value once and keeps it masked on screen and in the transcript", async () => {
