@@ -119,6 +119,7 @@ Counters live in memory: a restart resets them.
 | `SIGNALWIRE_SPACE_URL`, `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SIGNING_KEY`, `SIGNALWIRE_FROM_NUMBER` | the SignalWire line: the Space (`<name>.signalwire.com`), the project and its API token, the key webhooks are signed with, the number calls come from |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Line's voice from ElevenLabs, the voice defaults to "Sarah": optional on the browser line; required on the SignalWire line, which also hears the call with it |
 | `CALL_PORT` | default 5303 |
+| `CALL_HOST` | default `127.0.0.1`; `0.0.0.0` only in a container behind a reverse proxy (the public site) |
 | `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. Ignored in public mode. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |
 

@@ -171,5 +171,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 if (import.meta.main) {
   const port = Number(process.env.CALL_PORT || 5303);
-  createCallServer().listen(port, "127.0.0.1", () => console.log(`call: http://127.0.0.1:${port} (ws /ws/call/:id)`));
+  // CALL_HOST=0.0.0.0 only inside a container behind a reverse proxy; the default keeps the service on loopback.
+  const host = process.env.CALL_HOST || "127.0.0.1";
+  createCallServer().listen(port, host, () => console.log(`call: http://${host}:${port} (ws /ws/call/:id)`));
 }
