@@ -158,8 +158,44 @@ describe("hear", () => {
     const dead = heard({ kind: "DeadEnd", reason: "We can't lower it." });
     answer(dead);
     answer(dead);
-    const [a, b] = [await hear(mission, [], "No."), await hear(mission, [], "No.")];
+    const [a, b] = [await hear(mission, [], "No, we can't."), await hear(mission, [], "No, we can't.")];
     expect(a.card!.id).not.toBe(b.card!.id);
+  });
+
+  it("never makes a dead end of a bare yes or no: it answers whatever the question was", async () => {
+    answer(heard({ kind: "DeadEnd", reason: "The business refused" }));
+    expect((await hear(mission, [{ speaker: "line", text: "Can you confirm there's no TV or phone bundle?" }], "Nope.")).card).toBeUndefined();
+  });
+
+  it("an announced transfer is a hold, never a dead end", async () => {
+    answer(heard({ kind: "DeadEnd", reason: "They cannot go lower" }));
+    const h = await hear(mission, [], "I can't go lower. Let me transfer you to our loyalty team. One moment.");
+    expect(h.card).toBeUndefined();
+    expect(h.state).toBe("hold");
+  });
+
+  it("reads the new person on the line", async () => {
+    answer({ state: "human", press: null, step: null, facts: [], card: null, newPerson: "Dana, loyalty team" });
+    expect((await hear(mission, [], "Loyalty team, this is Dana.")).newPerson).toBe("Dana, loyalty team");
+    answer({ state: "human", press: null, step: null, facts: [], card: null, newPerson: null });
+    expect((await hear(mission, [], "It's just Zint.")).newPerson).toBeUndefined();
+  });
+});
+
+describe("taps in natural words", () => {
+  it("says a Choice option that is an instruction in Line's words, and a plain option as it is", async () => {
+    const choice = { id: "choice-1", openui: 'root = Choice("Do you want the $65 plan?", ["Yes, take it", "No, counter with a lower price", "Tuesday at 3"])' };
+    answer({ offered: "$65 plan", crosses: null, line: "Could you do $55 a month instead?" });
+    expect(await lineForTap(mission, [], choice, "choose", "No, counter with a lower price")).toEqual({ text: "Could you do $55 a month instead?" });
+    expect(create.mock.lastCall![0].messages[0].content).toMatch(/customer picked .{1,3}No, counter with a lower price/);
+    expect(await lineForTap(mission, [], choice, "choose", "Tuesday at 3")).toEqual({ text: "Tuesday at 3, please." });
+  });
+
+  it("asks for a confirmation number once a call", async () => {
+    const offer = { id: "offer-1", openui: 'root = Offer("Internet 500", 55, null, false)' };
+    expect((await lineForTap(mission, [], offer, "accept")) as { text: string }).toMatchObject({ text: expect.stringMatching(/confirmation number\?$/) });
+    const after = [{ speaker: "agent" as const, text: "We don't have confirmation numbers, check the website." }];
+    expect(await lineForTap(mission, after, offer, "accept")).toEqual({ text: "That works: Internet 500 at $55 a month. Please apply it." });
   });
 });
 
@@ -190,6 +226,8 @@ describe("summary", () => {
       typeName: "Summary",
       props: { outcome: "Internet 500 lowered to $50/mo", confirmation: "BW-48213-K", before: 89, after: 50, remindOn: "2027-12-14" },
     });
+    answer({ outcome: "Lowered to $69/mo", agent: null, confirmation: "BW4479", before: 89, after: 69, remindOn: null, facts: ["$20/mo off Internet 500, no contract", "Confirmation BW4479"] });
+    expect(parse(await summaryFor(mission, [], [])).props).toMatchObject({ after: 69, facts: ["$20/mo off Internet 500, no contract", "Confirmation BW4479"] });
     answer({ outcome: "", agent: null, confirmation: null, before: null, after: null, remindOn: "next week" });
     expect(await summaryFor(mission, [], [])).toBe('root = Summary("Call with Brightwave Internet ended")');
   });

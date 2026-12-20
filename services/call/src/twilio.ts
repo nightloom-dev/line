@@ -31,7 +31,7 @@ export function twilioEnv(env: NodeJS.ProcessEnv): TwilioEnv | { missing: string
     : (["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "PUBLIC_URL"] as const);
   const missing = names.filter((n) => !env[n]);
   if (missing.length) return { missing };
-  const common = { publicUrl: env.PUBLIC_URL!.replace(/\/+$/, ""), callTo: env.CALL_TO || undefined, record: env.CALL_RECORD === "1" };
+  const common = { publicUrl: env.PUBLIC_URL!.replace(/\/+$/, ""), callTo: (!env.PUBLIC_ORIGIN && env.CALL_TO) || undefined, record: env.CALL_RECORD === "1" };
   if (sw) {
     const space = env.SIGNALWIRE_SPACE_URL!.replace(/\/+$/, ""); // example.signalwire.com, with or without https://
     return {

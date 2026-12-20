@@ -15,6 +15,10 @@ export const ServerEvent = z.discriminatedUnion("type", [
   // Line will not say what a tap on this card asked for (a red line), or could not: the card is open again.
   z.object({ type: z.literal("refused"), cardId: z.string(), reason: z.string(), at }),
   z.object({ type: z.literal("summary"), openui: z.string(), at }),
+  // The card no longer applies (someone new is on the line): the screen closes it, a tap on it is ignored.
+  z.object({ type: z.literal("withdrawn"), cardId: z.string(), at }),
+  // The call was not started (public site: Line is busy, a limit was reached, a number it will not dial).
+  z.object({ type: z.literal("error"), message: z.string(), at }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
 
@@ -106,4 +110,5 @@ export const SummaryProps = z.object({
   before: z.number().optional().describe("Monthly price in USD before the call"),
   after: z.number().optional().describe("Monthly price in USD agreed on the call"),
   remindOn: z.string().optional().describe("Date to check back, YYYY-MM-DD, e.g. two weeks before a promo ends"),
+  facts: z.array(z.string()).optional().describe("The few facts the outcome rests on, merged, each once; shown beside the card"),
 });

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { connectCall, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
+import { connectCall, ofType, replayCall, sampleLogs, type Call, type SampleName } from "../call/client";
 import type { ClientEvent, ServerEvent, Start } from "@line/contract";
 import { httpTools } from "../tools/client";
 import { loadBills, missionFor, type Bill } from "./billStore";
 import { Bills } from "./Bills";
-import { LiveCall } from "./LiveCall";
+import { LiveCall, NotCalled } from "./LiveCall";
 import { customer, Mission, missions, permission, sampleAccount, type CallPlan } from "./Mission";
 import { Practice, personaFor, readShared, RESULT_HASH, SharedResult, type PracticeResult } from "./Practice";
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
 import { TextThread } from "./TextThread";
+import { Tour } from "./Tour";
 import "./screens.css";
 
 // URL knobs: ?sample=stock-check picks the mission and its replay, ?speed=20 plays the replay (and the demo
@@ -18,12 +19,14 @@ const params = new URLSearchParams(location.search);
 const name = params.get("sample") ?? "";
 const sample: SampleName = Object.hasOwn(sampleLogs, name) ? (name as SampleName) : "internet-bill";
 const speed = Number(params.get("speed")) || 1;
-const live = params.has("live");
+// The public site (VITE_PUBLIC=1): live calls ring the visitor's own phone, practice runs on the real brain.
+const publicSite = import.meta.env.VITE_PUBLIC === "1";
+const live = params.has("live") || publicSite;
 // Made-up tools data (scout calls, texts, letter and email previews) for when no tools service answers:
-// in development, and in the demo build (VITE_DEMO=1), a static page with no services behind it.
-// Loaded on first use, and left out of every other production build.
+// in development, in the demo build (VITE_DEMO=1), a static page with no services behind it, and on the
+// public site, which never uses the tools service. Loaded on first use, and left out of every other build.
 const loadDemo =
-  import.meta.env.DEV || import.meta.env.VITE_DEMO === "1"
+  import.meta.env.DEV || import.meta.env.VITE_DEMO === "1" || publicSite
     ? () => import("../tools/demo").then((m) => m.demoTools(sample, speed))
     : undefined;
 
@@ -63,6 +66,18 @@ export function App() {
         <p className="label">Phone calls you steer</p>
       </header>
       <Screen />
+      <footer className="site-foot">
+        <p className="label">
+          Made by{" "}
+          <a href="https://nightloom-dev.com" target="_blank" rel="noopener">
+            Nightloom Development
+          </a>{" "}
+          (unwinned)
+        </p>
+        <a className="label" href="https://github.com/nightloom-dev/line" target="_blank" rel="noopener">
+          Code on GitHub
+        </a>
+      </footer>
     </>
   );
 }
@@ -109,7 +124,17 @@ function Screen() {
         }}
       />
     );
-  if (view.at === "call") return <CallFlow {...view} mission={mission} bill={bill} onSaveBill={setBill} onDone={toMission} />;
+  if (view.at === "call")
+    return (
+      <CallFlow
+        {...view}
+        mission={mission}
+        bill={bill}
+        onSaveBill={setBill}
+        onDone={toMission}
+        onPractice={mission.plan && (() => setView({ at: "practice" }))}
+      />
+    );
   if (view.at === "text")
     return <TextThread mission={mission} plan={view.plan} phone={view.phone} tools={httpTools} demo={loadDemo} onExit={toMission} />;
   if (view.at === "scout" && mission.scout)
@@ -120,7 +145,8 @@ function Screen() {
         tools={httpTools}
         demo={loadDemo}
         pollMs={1500 / speed}
-        onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name, phone: business.phone })}
+        // On the public site the visitor's phone rings, whichever business they picked: they play it.
+        onCall={(business) => setView({ at: "call", plan: view.plan, business: business.name, phone: publicSite ? view.plan.phone : business.phone })}
         onBack={toMission}
       />
     );
@@ -134,10 +160,13 @@ function Screen() {
       onBill={saved.length > 0 ? setBill : undefined}
       onBills={() => setView({ at: "bills" })}
       onPractice={mission.plan && (() => setView({ at: "practice" }))}
-      onCall={(plan) => setView({ at: "call", plan, business: mission.business, phone, contact: mission.contact })}
+      askPhone={publicSite}
+      onCall={(plan) => setView({ at: "call", plan, business: mission.business, phone: publicSite ? plan.phone : phone, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
       onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}
-    />
+    >
+      <Tour sample={sample} />
+    </Mission>
   );
 }
 
@@ -152,6 +181,7 @@ type CallFlowProps = {
   bill?: Bill;
   onSaveBill: (bill: Bill) => void;
   onDone: () => void;
+  onPractice?: () => void;
 };
 
 /**
@@ -178,7 +208,7 @@ const startEvent = (mission: Mission, business: string, phone: string, plan: Cal
   };
 };
 
-function CallFlow({ mission, business, phone, contact, plan, bill, onSaveBill, onDone }: CallFlowProps) {
+function CallFlow({ mission, business, phone, contact, plan, bill, onSaveBill, onDone, onPractice }: CallFlowProps) {
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const call = useRef<Call | null>(null);
   // ponytail: a live call needs a number; without one (a Scout row with none listed) it replays instead.
@@ -194,7 +224,9 @@ function CallFlow({ mission, business, phone, contact, plan, bill, onSaveBill, o
     return () => c.close();
   }, []);
   const send = (event: ClientEvent) => call.current?.send(event);
+  const error = events.find(ofType("error"));
 
+  if (error) return <NotCalled business={business} message={error.message} onPractice={onPractice} onExit={onDone} />;
   return events.some((e) => e.type === "summary") ? (
     <Summary
       events={events}

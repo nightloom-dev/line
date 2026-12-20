@@ -52,7 +52,9 @@ export function Summary({ events, business, sample, contact, tools = httpTools, 
   const [note, setNote] = useState<string>();
   const [followUp, setFollowUp] = useState<FollowUpKind>();
   const summary = events.findLast(ofType("summary"));
-  const facts = factsOf(events);
+  const outcome = summary && propsOf(summary.openui, "Summary", SummaryProps);
+  // The few facts the brain kept for the outcome; every fact from the call when it kept none.
+  const facts = outcome?.facts?.length ? outcome.facts : factsOf(events);
 
   const onTap = (tap: Tap) => {
     if (tap.action === "remind" && typeof tap.value === "string") {
@@ -83,7 +85,7 @@ export function Summary({ events, business, sample, contact, tools = httpTools, 
             </p>
           )}
           {bill && (
-            <SaveToBill bill={bill} summary={summary && propsOf(summary.openui, "Summary", SummaryProps)} sample={sample} onSaved={onSaveBill} />
+            <SaveToBill bill={bill} summary={outcome} sample={sample} onSaved={onSaveBill} />
           )}
           {followUp && (
             <FollowUp

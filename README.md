@@ -2,6 +2,8 @@
 
 **Phone calls you steer with a tap.**
 
+**Try it:** [line.nightloom-dev.com](https://line.nightloom-dev.com) (Practice runs in the browser; a real call rings your own US or Canada phone) · **Video of a real call:** [youtu.be/EsVTjj5QMmk](https://youtu.be/EsVTjj5QMmk)
+
 Line places a call to a business for you: your internet provider, a clinic, a store, a landlord's office. While the person on the other end talks, their words turn into cards with buttons: accept the offer, counter it, ask what happens after the promo, hand over your PIN, or step into the call yourself. You tap, and Line says it into the call. Nothing is agreed until you tap.
 
 ## Why
@@ -85,6 +87,12 @@ The phone page hears with the browser's own speech recognition, which Chrome has
 3. `npm run dev`, then open `http://localhost:5281/?live` and tap Call. The call service dials, Twilio fetches the TwiML through the tunnel and opens the ConversationRelay socket; cards appear as the other side talks.
 
 SignalWire works in Twilio's place: `LINE_PHONE=signalwire`, the `SIGNALWIRE_*` settings and `ELEVENLABS_API_KEY` (ElevenLabs then hears and speaks the call); setup in [docs/modules/call.md](docs/modules/call.md#the-signalwire-line).
+
+Retell works in Twilio's place too: `LINE_PHONE=retell`, `RETELL_API_KEY`, `RETELL_FROM_NUMBER`, and `RETELL_AGENT_ID` from `npm run retell:agent -w @line/call` (run it again whenever `PUBLIC_URL` changes); Retell then dials and does all the speech, and this service only reads and writes text. Setup in [docs/modules/call.md](docs/modules/call.md#the-retell-line).
+
+### A public site
+
+With `PUBLIC_ORIGIN=https://<the site>` the call service also takes calls started from that site, for anyone: three sessions at once, a daily cap on live calls, a cap per visitor, live calls only to US and Canada numbers, and `CALL_TO` ignored. `npm run build:public -w @line/web` builds the page for it: the visitor enters their own phone, Line calls it and they play the business; Practice runs against the real brain; Scout, texts, letters and emails run on made-up data, so a visitor never sends anything real. Limits and settings: [docs/modules/call.md](docs/modules/call.md#public-mode).
 
 Details: [docs/modules/call.md](docs/modules/call.md).
 

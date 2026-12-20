@@ -50,8 +50,8 @@ export const PracticeNote = ({ recorded }: { recorded?: boolean }) => (
   </p>
 );
 
-const states = { dialing: "Dialing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
-const headlines = { dialing: "dialing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
+const states = { dialing: "Ringing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
+const headlines = { dialing: "ringing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
 
 type Props = {
   events: ServerEvent[];
@@ -66,6 +66,32 @@ type Props = {
 };
 
 /** The call as a line: what was said, and the cards hanging off it. The newest card is the one to tap. */
+/** A call that never started (the public site's limits, a number Line will not dial, no call service). */
+export const NotCalled = ({ business, message, onPractice, onExit }: { business: string; message: string; onPractice?: () => void; onExit: () => void }) => (
+  <main className="screen call">
+    <header className="screen-head">
+      <p className="eyebrow">Not called</p>
+      <h1>
+        {business}, <em>not called.</em>
+      </h1>
+    </header>
+    <p className="demo-note" role="alert">
+      <PhoneOff aria-hidden size={16} />
+      {message}
+    </p>
+    <div className="card-actions">
+      {onPractice && (
+        <button className="btn primary" onClick={onPractice}>
+          <Dumbbell aria-hidden size={15} /> Practice
+        </button>
+      )}
+      <button className="btn" onClick={onExit}>
+        <ArrowLeft aria-hidden size={15} /> Back to mission
+      </button>
+    </div>
+  </main>
+);
+
 export function LiveCall({ events, send, business, target, sample, practice, onExit }: Props) {
   const [tapped, setTapped] = useState<Record<string, Picked>>({}); // card id → what the user tapped, until refused
   const [asked, setAsked] = useState<Record<string, Picked>>({}); // card id → the last tap, kept after a refusal
@@ -77,7 +103,8 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
   const agent = events.findLast(isAgent)?.text;
   const facts = factsOf(events);
   const last = events.findLast(ofType("card"));
-  const current = status !== "ended" && last && !tapped[last.id] ? last : undefined;
+  const withdrawn = events.some((e) => e.type === "withdrawn" && e.cardId === last?.id);
+  const current = status !== "ended" && last && !tapped[last.id] && !withdrawn ? last : undefined;
   const caption = events.findLast(ofType("utterance"));
   const start = events[0]?.at ?? 0;
 
@@ -132,7 +159,7 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
   const stage: StageState = status === "human" ? (current ? "you" : caption?.speaker === "line" ? "line" : "agent") : status;
   const words = status === "human" || status === "menu" ? caption : undefined;
   const idle = {
-    dialing: `Dialing ${business}`,
+    dialing: `Ringing ${business}…`,
     menu: "Phone menu",
     hold: `On hold ${mmss(heldMs)}`,
     human: "",

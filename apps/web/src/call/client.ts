@@ -42,8 +42,12 @@ export function parseEvent(line: string): ServerEvent | null {
 /** Live call over `/ws/call/:id`: sends `start` once the socket opens, then JSON lines in, contract events out. */
 export function connectCall(id: string, start: Start, onEvent: OnEvent): Call {
   const ws = new WebSocket(new URL(`/ws/call/${encodeURIComponent(id)}`, location.href.replace(/^http/, "ws")));
+  let heard = false;
   ws.onopen = () => ws.send(JSON.stringify(start));
+  // Refused or unreachable before a word came back: the screen says so instead of dialing forever.
+  ws.onclose = () => heard || onEvent({ type: "error", message: "Line could not reach the call service. Try again, or try Practice.", at: Date.now() });
   ws.onmessage = ({ data }) => {
+    heard = true;
     for (const line of String(data).split("\n")) {
       const event = line.trim() && parseEvent(line);
       if (event) onEvent(event);
@@ -55,7 +59,11 @@ export function connectCall(id: string, start: Start, onEvent: OnEvent): Call {
       ws.readyState === WebSocket.OPEN
         ? ws.send(JSON.stringify(event))
         : console.warn("call: socket not open, dropped", event.type),
-    close: () => ws.close(),
+    // Closed on purpose (the screen left, or React's development double run of an effect): not an error.
+    close: () => {
+      ws.onclose = null;
+      ws.close();
+    },
   };
 }
 
