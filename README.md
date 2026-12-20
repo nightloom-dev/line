@@ -2,6 +2,8 @@
 
 **Phone calls you steer with a tap.**
 
+**Try it:** [line.nightloom-dev.com](https://line.nightloom-dev.com) (Practice runs in the browser; a real call rings your own US or Canada phone) · **Video of a real call:** [youtu.be/EsVTjj5QMmk](https://youtu.be/EsVTjj5QMmk)
+
 Line places a call to a business for you: your internet provider, a clinic, a store, a landlord's office. While the person on the other end talks, their words turn into cards with buttons: accept the offer, counter it, ask what happens after the promo, hand over your PIN, or step into the call yourself. You tap, and Line says it into the call. Nothing is agreed until you tap.
 
 ## Why
