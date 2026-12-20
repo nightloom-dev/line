@@ -103,17 +103,21 @@ export function retellRelay(socket: WebSocket): WebSocket {
   let open: number | undefined = 0;
   let begin = true;
   let interrupts = 0;
-  let heard = { index: -1, length: 0 }; // how much of Retell's transcript has reached the session as turns
+  let heard = { index: -1, words: 0 }; // how much of Retell's transcript has reached the session as turns
   let partial = "";
 
-  /** What the other side said since the last turn the session got (Retell may extend an entry it already sent). */
+  /**
+   * What the other side said since the last turn the session got. Retell extends an entry it already sent, and
+   * may correct its earlier words while it does ("BrightBio" → "BrightWave"), so what is new is counted in words.
+   */
   const unheard = (transcript: Utterance[], keep: boolean) => {
     let mark = heard;
     const parts: string[] = [];
     transcript.forEach((u, i) => {
       if (u.role !== "user" || i < mark.index) return;
-      parts.push(u.content.slice(i === mark.index ? mark.length : 0));
-      mark = { index: i, length: u.content.length };
+      const words = u.content.trim().split(/\s+/).filter(Boolean);
+      parts.push(words.slice(i === mark.index ? mark.words : 0).join(" "));
+      mark = { index: i, words: words.length };
     });
     if (keep) heard = mark;
     return parts.join(" ").trim();

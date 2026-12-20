@@ -138,6 +138,26 @@ it("places the call through Retell and steers it over the LLM socket: greeting, 
   expect(requests.map((r) => r.path)).toEqual(["/v2/create-phone-call"]); // answered: hung up over the socket, not REST
 });
 
+it("answers \"how can I help?\" with the goal, and takes a corrected entry by words", async () => {
+  await start();
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000004");
+  web.send({ type: "start", mission });
+  await until(() => requests.length === 1);
+  const agent = await socket<RetellOut>("/retell/llm/call_1abc");
+  await agent.until((all) => all.length >= 2);
+  const greeting = { role: "agent", content: stub.openingLine(mission) };
+  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [greeting, { role: "user", content: "BrightBio. This is Sam." }] });
+  // Retell corrects the first words while it extends the entry: only the words after them are new.
+  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [greeting, { role: "user", content: "BrightWave. This is Sam. How can I help you today?" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 2));
+  expect(web.got.filter((e) => e.type === "utterance" && e.speaker === "agent").map((e) => (e as { text: string }).text)).toEqual([
+    "BrightBio. This is Sam.",
+    "How can I help you today?",
+  ]);
+  // The stub brain says what it is given: the goal, as the answer to the open request.
+  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 2, content: "Tell them what we are calling about: Lower the internet bill.", content_complete: true });
+});
+
 it("stops a call that is still ringing, and ends one Retell reports as never answered", async () => {
   await start();
   const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000002");

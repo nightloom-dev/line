@@ -72,6 +72,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let longestPartial = 0; // words in the longest partial prompt of the turn being heard
   let lastHold = 0; // when Line last said a hold phrase
+  let goalSaid = 0; // times Line answered "how can I help?" with the goal, before any card
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
@@ -153,6 +154,11 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const business = mission?.business;
         heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
         if (heard.card) show(heard.card);
+        // "How can I help you?" gets no card (the goal answers it), so nobody would answer it: Line says what the
+        // call is about, at most twice and only before the first card. Live calls; the practice operator opens
+        // with the price.
+        else if (!persona && !heard.menu && !cards.size && state !== "menu" && state !== "hold" && /\?\s*$/.test(text) && goalSaid++ < 2)
+          void steer(brain.lineForSay(m, [...transcript], `Tell them what we are calling about: ${m.goal}.`));
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
