@@ -1,6 +1,6 @@
 import type { Address } from "@line/tools-api";
 import { Dumbbell, MessageSquareText, MessagesSquare, Phone, Radar, ReceiptText, Scale, Store } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { z } from "zod";
 import type { SampleName } from "../call/client";
 import type { ReceiptProps } from "@line/contract";
@@ -236,10 +236,12 @@ type Props = {
   onBills?: () => void;
   /** Opens the Mission for another of the user's bills; without it the bills are a plain list. */
   onBill?: (bill: Bill) => void;
+  /** More of the page, under the earlier calls. */
+  children?: ReactNode;
 };
 
 /** Before the call: the goal, what Line knows and how it will use it, the limits the user sets, their bills and calls. */
-export function Mission({ mission: m, account, onCall, askPhone, onText, onScout, onPractice, onBills, onBill }: Props) {
+export function Mission({ mission: m, account, onCall, askPhone, onText, onScout, onPractice, onBills, onBill, children }: Props) {
   const [target, setTarget] = useState(m.target?.value);
   const [redLines, setRedLines] = useState(() => new Set(m.redLines.filter((r) => r.on).map((r) => r.id)));
   const shown = useRunning(target);
@@ -500,6 +502,7 @@ export function Mission({ mission: m, account, onCall, askPhone, onText, onScout
           </section>
         )}
       </div>
+      {children}
       {account?.sample && (
         <p className="mission-foot">Sample data: {m.business} and the other businesses are made up; bills and earlier calls are examples.</p>
       )}
