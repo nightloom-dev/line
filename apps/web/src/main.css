@@ -140,6 +140,27 @@ strong {
   margin-left: auto;
 }
 
+/* The foot of every screen: who made Line, and its code. */
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 20px var(--gutter) 28px;
+  border-top: 1px solid var(--rule);
+}
+.site-foot a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 0.3em;
+}
+@media (hover: hover) {
+  .site-foot a:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
 /* ---------- page ---------- */
 
 .screen {

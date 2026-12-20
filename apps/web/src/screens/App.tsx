@@ -65,6 +65,18 @@ export function App() {
         <p className="label">Phone calls you steer</p>
       </header>
       <Screen />
+      <footer className="site-foot">
+        <p className="label">
+          Made by{" "}
+          <a href="https://nightloom-dev.com" target="_blank" rel="noopener">
+            Nightloom Development
+          </a>{" "}
+          (unwinned)
+        </p>
+        <a className="label" href="https://github.com/nightloom-dev/line" target="_blank" rel="noopener">
+          Code on GitHub
+        </a>
+      </footer>
     </>
   );
 }
