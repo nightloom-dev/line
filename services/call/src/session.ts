@@ -72,7 +72,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let longestPartial = 0; // words in the longest partial prompt of the turn being heard
   let lastHold = 0; // when Line last said a hold phrase
-  let goalSaid = 0; // times Line answered "how can I help?" with the goal, before any card
+  let lastCard: string | undefined; // the card shown last: while it is not tapped, the user is deciding
+  let turnsHeard = 0; // turns the other side finished, counted as they arrive (before the brain reads them)
   const transcript: Turn[] = [];
   const facts: string[] = [];
   const cards = new Map<string, Card>();
@@ -119,7 +120,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   };
   /** A hold phrase, unless one was said in the last few seconds: a silent card and a failed step can coincide. */
   const hold = () => {
-    if (ended || Date.now() - lastHold < 5000) return;
+    if (ended || Date.now() - lastHold < 3000) return;
     lastHold = Date.now();
     speak(brain.holdPhrase(), { answer: false });
   };
@@ -131,6 +132,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
 
   /** The other side finished a turn: show it, let the brain read it, then show what it found. */
   const turn = (said: () => Promise<string>) => {
+    turnsHeard++;
     turns = turns
       .then(async () => {
         const text = await said();
@@ -154,11 +156,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const business = mission?.business;
         heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
         if (heard.card) show(heard.card);
-        // "How can I help you?" gets no card (the goal answers it), so nobody would answer it: Line says what the
-        // call is about, at most twice and only before the first card. Live calls; the practice operator opens
-        // with the price.
-        else if (!persona && !heard.menu && !cards.size && state !== "menu" && state !== "hold" && /\?\s*$/.test(text) && goalSaid++ < 2)
-          void steer(brain.lineForSay(m, [...transcript], `Tell them what we are calling about: ${m.goal}.`));
+        else if (!persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, Boolean(heard.transfer));
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
@@ -166,14 +164,45 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
       .catch(stall);
   };
 
+  /**
+   * A finished turn with no card is never left unanswered (live calls; the practice operator always goes on).
+   * A new person on the line hears who is calling, for whom, what for and where things stand. Otherwise, while
+   * the user decides on a card Line holds; with no card waiting it answers briefly and steers back to the goal.
+   * The line goes through lineForSay, so red lines hold; it is dropped when the other side spoke again meanwhile.
+   */
+  const reply = (m: Mission, transfer: boolean) => {
+    const deciding = lastCard !== undefined && !spent.has(lastCard);
+    if (deciding && !transfer) return hold();
+    const want = [m.goal, m.target && `$${m.target} a month`, ...m.redLines].filter(Boolean).join(", ");
+    const ask = transfer
+      ? `Someone new is on the line. Say briefly that Line is an AI assistant calling for ${m.customer}, what we want (${want}) and where things stand (${facts.slice(-3).join("; ") || "nothing offered yet"}).`
+      : `Answer what they just said in one short sentence and keep the call moving toward what we want (${want}). Answer a question only from the known facts. Do not accept or refuse an offer, and do not repeat what Line already said.`;
+    const at = turnsHeard;
+    brain
+      .lineForSay(m, [...transcript], ask)
+      .then((line) => {
+        const stale = turnsHeard !== at; // they said more meanwhile: that turn gets its own answer
+        if ("refused" in line) return void console.log("call: no reply to a turn:", line.refused);
+        if (!ended && !stale) speak(line.text);
+      })
+      .catch(stall);
+  };
+
   const show = (card: Card) => {
     cards.set(card.id, card);
+    lastCard = card.id;
     const expiresAt = card.expiresAt ? Date.parse(card.expiresAt) : NaN;
     emit({ type: "card", id: card.id, openui: card.openui, ...(Number.isFinite(expiresAt) && { expiresAt }) });
-    // SPEC §5: no tap within 3 s → a hold phrase, once per card.
+    // SPEC §5: no tap within 3 s → a hold phrase; then one every few seconds, three at most, so the other side
+    // never hears a long silence while the user decides.
     // ponytail: live calls only, the practice operator never hangs up on silence.
     clearTimeout(holdTimer);
-    if (!persona) holdTimer = setTimeout(hold, holdMs);
+    let held = 0;
+    const again = () => {
+      hold();
+      if (++held < 3) holdTimer = setTimeout(again, holdMs + 1000);
+    };
+    if (!persona) holdTimer = setTimeout(again, holdMs);
   };
 
   /** A tap or free text became a line: speak it, or show why Line will not say it. */

@@ -138,24 +138,34 @@ it("places the call through Retell and steers it over the LLM socket: greeting, 
   expect(requests.map((r) => r.path)).toEqual(["/v2/create-phone-call"]); // answered: hung up over the socket, not REST
 });
 
-it("answers \"how can I help?\" with the goal, and takes a corrected entry by words", async () => {
+it("answers every turn that gets no card, and re-introduces Line to someone new; takes corrected entries by words", async () => {
   await start();
   const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000004");
-  web.send({ type: "start", mission });
+  web.send({ type: "start", mission: { ...mission, target: 55, redLines: ["No new contract"] } });
   await until(() => requests.length === 1);
   const agent = await socket<RetellOut>("/retell/llm/call_1abc");
   await agent.until((all) => all.length >= 2);
   const greeting = { role: "agent", content: stub.openingLine(mission) };
-  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [greeting, { role: "user", content: "BrightBio. This is Sam." }] });
+  const said = (id: number, content: string) =>
+    agent.send({ interaction_type: "response_required", response_id: id, transcript: [greeting, { role: "user", content }] });
+  // The stub brain says what it is asked to; a turn with no card is answered, toward the goal.
+  said(1, "BrightBio. This is Sam.");
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  expect(agent.got.at(-1)!.content).toMatch(/^Answer what they just said .*\(Lower the internet bill, \$55 a month, No new contract\)/);
   // Retell corrects the first words while it extends the entry: only the words after them are new.
-  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [greeting, { role: "user", content: "BrightWave. This is Sam. How can I help you today?" }] });
+  said(2, "BrightWave. This is Sam. How can I help you today?");
   await agent.until((all) => all.some((m) => m.response_id === 2));
   expect(web.got.filter((e) => e.type === "utterance" && e.speaker === "agent").map((e) => (e as { text: string }).text)).toEqual([
     "BrightBio. This is Sam.",
     "How can I help you today?",
   ]);
-  // The stub brain says what it is given: the goal, as the answer to the open request.
-  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 2, content: "Tell them what we are calling about: Lower the internet bill.", content_complete: true });
+  // Someone new: who is calling, for whom, what for and where things stand, without a tap.
+  said(3, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month.");
+  await web.until((all) => all.some((e) => e.type === "card"));
+  said(4, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month. Hi, this is Dana from the loyalty team.");
+  await agent.until((all) => all.some((m) => /^Someone new/.test(m.content ?? "")));
+  expect(agent.got.at(-1)).toMatchObject({ response_id: 4 });
+  expect(agent.got.at(-1)!.content).toMatch(/AI assistant calling for Alex Rivera, what we want \(Lower the internet bill, \$55 a month, No new contract\) and where things stand \(Offered \$70\/mo\)/);
 });
 
 it("stops a call that is still ringing, and ends one Retell reports as never answered", async () => {

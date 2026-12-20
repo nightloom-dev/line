@@ -17,6 +17,8 @@ export type Heard = {
   menu?: { digits: string; step: string };
   facts: string[];
   card?: Card;
+  /** A different person or team just came on the line: they do not know the call yet. */
+  transfer?: true;
 };
 export type Persona = { company: string; product: string; price: number; floor: number; style: string };
 type Line = { text: string } | { refused: string };
@@ -118,10 +120,12 @@ const HeardOut = z.object({
   step: z.string().nullable(),
   facts: z.array(z.string()),
   card: ModelCard.nullable(),
+  transfer: z.boolean(),
 });
 const heardFormat = zodOutputFormat(HeardOut);
 
 const hearSystem = `You listen to a phone call that Line, an AI assistant, makes to a business for a customer. You read what the business just said and return JSON.
+- transfer: true when a different person or team just came on the line (a transfer, a supervisor, "loyalty team, this is Dana", a new greeting mid-call), else false.
 - state: "menu" for an automated phone menu, "hold" for hold music or "please hold", "human" when a person speaks, else null.
 - press, step: when a phone menu lists options, the DTMF digits that lead toward the goal, and a step like "pressed 2 — billing". Else null.
 - facts: new concrete facts the business just stated (prices, dates, names, plan names, policies, confirmation numbers), each a short phrase. Skip known facts. [] if none.
@@ -181,6 +185,7 @@ export async function hear(m: Mission, transcript: Turn[], utterance: string, pa
   if (state) heard.state = state;
   if (typeof out.press === "string" && /^[0-9*#]{1,8}$/.test(out.press))
     heard.menu = { digits: out.press, step: typeof out.step === "string" && out.step ? out.step : `pressed ${out.press}` };
+  if (out.transfer === true) heard.transfer = true;
   if (out.card != null) {
     const card = cardFrom(m, out.card, utterance);
     if (card) heard.card = card;
@@ -345,7 +350,9 @@ Never invent anything.`,
     300,
     summaryFormat,
   );
-  return toOpenUI("Summary", json(text) ?? {}) ?? toOpenUI("Summary", { outcome: `Call with ${m.business} ended` })!;
+  const out = json(text) ?? {};
+  if (Array.isArray(out.facts)) out.facts = out.facts.slice(0, 7);
+  return toOpenUI("Summary", out) ?? toOpenUI("Summary", { outcome: `Call with ${m.business} ended` })!;
 }
 
 // ── Practice: an AI operator with a hidden floor ─────────────────────────────────────────────────────────

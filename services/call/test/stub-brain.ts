@@ -14,6 +14,7 @@ export async function hear(_m: Mission, _transcript: Turn[], utterance: string):
   const digits = /press (\d)/i.exec(utterance)?.[1];
   if (digits) return { state: "menu", menu: { digits, step: `pressed ${digits}` }, facts: [] };
   if (/please hold|on hold/i.test(utterance)) return { state: "hold", facts: [] };
+  if (/supervisor|loyalty team/i.test(utterance)) return { state: "human", facts: [], transfer: true };
   const price = /\$(\d+)/.exec(utterance)?.[1];
   if (!price) return { state: "human", facts: [] };
   return {
