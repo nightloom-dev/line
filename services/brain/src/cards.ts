@@ -33,6 +33,7 @@ export const cardProps = {
     before: z.number().positive().optional(),
     after: z.number().positive().optional(),
     remindOn: z.iso.date().optional(),
+    facts: z.array(z.string().min(1)).max(7).optional(),
   }),
 };
 export type Kind = keyof typeof cardProps;
