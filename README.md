@@ -86,6 +86,12 @@ The phone page hears with the browser's own speech recognition, which Chrome has
 
 SignalWire works in Twilio's place: `LINE_PHONE=signalwire`, the `SIGNALWIRE_*` settings and `ELEVENLABS_API_KEY` (ElevenLabs then hears and speaks the call); setup in [docs/modules/call.md](docs/modules/call.md#the-signalwire-line).
 
+Retell works in Twilio's place too: `LINE_PHONE=retell`, `RETELL_API_KEY`, `RETELL_FROM_NUMBER`, and `RETELL_AGENT_ID` from `npm run retell:agent -w @line/call` (run it again whenever `PUBLIC_URL` changes); Retell then dials and does all the speech, and this service only reads and writes text. Setup in [docs/modules/call.md](docs/modules/call.md#the-retell-line).
+
+### A public site
+
+With `PUBLIC_ORIGIN=https://<the site>` the call service also takes calls started from that site, for anyone: three sessions at once, a daily cap on live calls, a cap per visitor, live calls only to US and Canada numbers, and `CALL_TO` ignored. `npm run build:public -w @line/web` builds the page for it: the visitor enters their own phone, Line calls it and they play the business; Practice runs against the real brain; Scout, texts, letters and emails run on made-up data, so a visitor never sends anything real. Limits and settings: [docs/modules/call.md](docs/modules/call.md#public-mode).
+
 Details: [docs/modules/call.md](docs/modules/call.md).
 
 ## License

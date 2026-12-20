@@ -1,21 +1,23 @@
 # services/call
 
-Process 1: the live call. The browser steers it over a WebSocket; Twilio [ConversationRelay](https://www.twilio.com/docs/voice/conversationrelay) does speech-to-text, text-to-speech, end of turn and barge-in, and talks to us in text. So on Twilio there is no audio in this service and no separate speech module. On SignalWire (`LINE_PHONE=signalwire`, [below](#the-signalwire-line)) the call's audio comes here, and `src/signalwire.ts` speaks the same relay messages for it.
+Process 1: the live call. The browser steers it over a WebSocket; Twilio [ConversationRelay](https://www.twilio.com/docs/voice/conversationrelay) does speech-to-text, text-to-speech, end of turn and barge-in, and talks to us in text. So on Twilio there is no audio in this service and no separate speech module. On SignalWire (`LINE_PHONE=signalwire`, [below](#the-signalwire-line)) the call's audio comes here, and `src/signalwire.ts` speaks the same relay messages for it. On Retell (`LINE_PHONE=retell`, [below](#the-retell-line)) Retell does all the speech and this service is the agent's custom LLM; `src/retell.ts` turns that socket into the same relay messages.
 
 ```sh
 npm start     # http://127.0.0.1:5303 (CALL_PORT to change); reads the repo root .env
-npm test      # vitest: fake Twilio and SignalWire REST, fake ConversationRelay client, fake SignalWire media
-              # stream and ElevenLabs sockets, scripted brain; no network
+npm test      # vitest: fake Twilio, SignalWire and Retell REST, fake ConversationRelay client, fake SignalWire media
+              # stream, ElevenLabs and Retell LLM sockets, scripted brain; no network
+npm run retell:agent   # create (or, with RETELL_AGENT_ID, update) the Retell agent; prints its id
 ```
 
 ## Routes
 
 | Route | From | What |
 | --- | --- | --- |
-| `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Accepted only with a loopback `Host`, a loopback `Origin` (or none) and no Cloudflare headers, so neither the public tunnel nor another page in the browser can start a call. |
+| `WS /ws/call/:id` | web (Vite proxy) | `start` first, then `tap`, `say`, `hangup`; contract events back. Accepted only with a loopback `Host`, a loopback `Origin` (or none) and no Cloudflare headers, so neither the public tunnel nor another page in the browser can start a call; in [public mode](#public-mode) also with `Origin` equal to `PUBLIC_ORIGIN`. |
 | `POST /twiml/:id` | Twilio, when the call is answered | `X-Twilio-Signature` (or SignalWire's `X-SignalWire-Signature`) checked (403 if wrong), then `<Connect><ConversationRelay url="wss://<PUBLIC_URL host>/relay/:id" welcomeGreeting="<opening line>" welcomeGreetingInterruptible="none" dtmfDetection="true" partialPrompts="true" reportInputDuringAgentSpeech="any" elevenlabsTextNormalization="on"/></Connect>`. Default STT and TTS providers; what the other side says over Line is still reported, and amounts are read out as words. |
 | `POST /status/:id` | Twilio status callback | signature checked; `completed`, `busy`, `failed`, `no-answer`, `canceled` end the call. |
 | `WS /relay/:id` | Twilio ConversationRelay, or SignalWire's media stream | only for a call this service placed and whose TwiML Twilio fetched, one relay per call. Call ids are UUIDs; other ids get 404 on every route. |
+| `WS /retell/llm/:retellCallId` | Retell, when the call starts | only for a call this service placed through Retell under that id, one socket per call. |
 | `GET /phone`, `GET /phone/calls` | a browser on this machine, with `LINE_PHONE=browser` | the phone page of the browser line and its event stream (`ring`, `over`). Same loopback rule as `/ws/call/:id`; 404 without the setting. |
 | `GET /phone/voice/:id/:n` | the phone page, with `ELEVENLABS_API_KEY` set | line `n` of call `id` as MP3 (0 is the greeting). Only a call's own lines are voiced, each twice at most and none over 600 characters; the rest get 404, and after one line that fails the page uses the browser's voice for the rest of the call. Same loopback rule. |
 
@@ -74,17 +76,49 @@ The relay on this line is accepted only from this machine. Hanging up before the
 6. `ELEVENLABS_API_KEY`: a key allowed both speech-to-text and text-to-speech.
 7. In the root `.env`: `LINE_PHONE=signalwire`, the five `SIGNALWIRE_*` names, `ELEVENLABS_API_KEY`, `PUBLIC_URL` (the tunnel, as for Twilio) and `CALL_TO` with your own phone for the first call. Then as for Twilio: the tunnel, `npm run dev`, `http://localhost:5281/?live`, Call.
 
+## The Retell line
+
+`LINE_PHONE=retell` puts [Retell](https://docs.retellai.com) in Twilio's place. Retell owns the number, dials, and does speech-to-text, end of turn, barge-in and text-to-speech; the agent's response engine is a [custom LLM](https://docs.retellai.com/api-references/llm-websocket): this service, over a WebSocket. `src/retell.ts` turns that socket into the relay messages the session speaks:
+
+1. `start`: `POST https://api.retellai.com/v2/create-phone-call` (`Authorization: Bearer`, `from_number`, `to_number`, `override_agent_id`). Retell's `call_id` is kept on the session. While it rings, `GET /v2/get-call/:call_id` every 3 s: `ended`, `error` or `not_connected` (busy, no answer) ends the call with Retell's `disconnection_reason` as a fact. Hanging up before the answer is `POST /v2/stop-call/:call_id`.
+2. When the call starts Retell opens `<llm_websocket_url>/<call_id>`, here `wss://<PUBLIC_URL host>/retell/llm/<call_id>`. We send `config` (`auto_reconnect: true`, so `ping_pong` every 2 s, answered in kind) and the session gets `setup`; its greeting (`openingLine`) goes back as the begin message, `response` with `response_id: 0` and `no_interruption_allowed: true`: the disclosure is heard whole.
+3. `update_only` (the transcript so far): while its last entry is the other side's, what they have said since the last turn is a `prompt` with `last:false` (a live caption). `response_required` and `reminder_required`: what they said since the last turn is a `prompt` with `last:true`, and the request stays open. Retell can extend an entry it already sent; only the new words go to the session.
+4. Line's lines: the next one (a tap, typed text, a hold phrase) answers the open request (`response`, `content_complete: true`). With none open (a second line, or the other side has not finished a turn) it is an `agent_interrupt`, which Retell says at once. A newer request replaces an older one, as Retell does. So Line is silent until the user taps or a hold phrase is due, as on the other lines.
+5. `sendDigits` is `digit_to_press` on the same kind of message (the first key only). `end` is `end_call: true`; the socket is closed 2 s later in case Retell did not hang up. Retell closing the socket ends the call.
+
+### Set it up
+
+1. Sign up at retellai.com and pass the identity check; add a card. Buy a number (Phone Numbers): it is `RETELL_FROM_NUMBER`. New numbers can be held for outbound calls for a few minutes (Retell answers 409; the web shows "try again shortly"). A Retell number calls the US, Canada and [a short list of countries](https://docs.retellai.com/deploy/international-call); other destinations need a number imported from your own carrier.
+2. API Keys: create one, `RETELL_API_KEY`.
+3. `cloudflared tunnel --url http://127.0.0.1:5303`; its `https://….trycloudflare.com` address is `PUBLIC_URL`.
+4. `npm run retell:agent` in this folder: creates the agent (custom LLM at `wss://<PUBLIC_URL host>/retell/llm`, ElevenLabs voice "Kate", American English, five minutes at most per call) and prints its id; put it in `.env` as `RETELL_AGENT_ID`. With `RETELL_AGENT_ID` set it updates that agent instead: run it again whenever `PUBLIC_URL` changes. The agent is not bound to the number; each call names it.
+5. `.env`: `LINE_PHONE=retell`, `CALL_TO` with your own phone for the first call (a destination Retell can dial). Then `npm run dev`, `http://localhost:5281/?live`, Call.
+
+## Public mode
+
+`PUBLIC_ORIGIN=https://<site>` lets the public site start calls: `WS /ws/call/:id` is also accepted when `Origin` is exactly that (it arrives through a reverse proxy, so `Host` is not loopback). Every `start` is checked first (`src/public.ts`); a refused one gets `{type:"error", message}` and the socket closes, and the web shows the message and points to Practice:
+
+- at most `MAX_SESSIONS` (3) sessions at once, practice included;
+- live calls: at most `LIVE_CALLS_PER_DAY` (20) per server day (UTC), and `LIVE_CALLS_PER_IP_HOUR` (3) per visitor an hour; practice: `PRACTICE_PER_IP_HOUR` (10) per visitor an hour. A visitor is `CF-Connecting-IP`, else the first `X-Forwarded-For` hop, else the socket's address;
+- live calls only to `+1` and ten digits (US and Canada), never the fictional 555-0100 to 555-0199;
+- `CALL_TO` is ignored (it would send every visitor's call to one phone);
+- the browser line stays local-only: with `LINE_PHONE=browser` the site cannot start calls.
+
+Counters live in memory: a restart resets them.
+
 ## Settings (root `.env`)
 
 | Name | What |
 | --- | --- |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | the account and the number calls come from |
 | `PUBLIC_URL` | `https://` address Twilio reaches this service at (the tunnel) |
-| `LINE_PHONE` | `browser`: the browser line above; `signalwire`: the SignalWire line; otherwise Twilio. The other lines' settings are not read. |
+| `LINE_PHONE` | `browser`: the browser line above; `signalwire`: the SignalWire line; `retell`: the Retell line; otherwise Twilio. The other lines' settings are not read. |
+| `RETELL_API_KEY`, `RETELL_FROM_NUMBER`, `RETELL_AGENT_ID` | the Retell line: the API key, the Retell number calls come from, the agent `npm run retell:agent` printed |
+| `PUBLIC_ORIGIN`, `MAX_SESSIONS`, `LIVE_CALLS_PER_DAY`, `LIVE_CALLS_PER_IP_HOUR`, `PRACTICE_PER_IP_HOUR` | [public mode](#public-mode) and its limits |
 | `SIGNALWIRE_SPACE_URL`, `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, `SIGNALWIRE_SIGNING_KEY`, `SIGNALWIRE_FROM_NUMBER` | the SignalWire line: the Space (`<name>.signalwire.com`), the project and its API token, the key webhooks are signed with, the number calls come from |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Line's voice from ElevenLabs, the voice defaults to "Sarah": optional on the browser line; required on the SignalWire line, which also hears the call with it |
 | `CALL_PORT` | default 5303 |
-| `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. |
+| `CALL_TO` | when set, every call dials this number instead of the mission phone (sample missions use fictional numbers). Logged as active, the number never is. Ignored in public mode. |
 | `CALL_RECORD` | `1` records both sides (`Record=true`, `RecordingChannels=dual`); the Call SID is logged when the call is placed. The recording holds everything spoken, masked values (a PIN) included: use it only for demos calling your own number. |
 
 ## Brain
@@ -93,7 +127,8 @@ The relay on this line is accepted only from this machine. Hanging up before the
 
 ## Known limits
 
-- The service dials the number the web sends (SPEC §6 business lines only is not checked here yet); `CALL_TO` pins it for the demo.
+- The service dials the number the web sends (SPEC §6 business lines only is not checked here yet); `CALL_TO` pins it for the demo. In public mode only US and Canada numbers.
+- Retell line: an `interrupt` is not reported to the session, so a line the other side cut off stays whole in the transcript; a menu path sends its first key only.
 - The relay handshake is not signature-checked: the call id is a random UUID only Twilio and the browser know, and the relay is taken only after Twilio fetched that call's TwiML.
 - One process, sessions in memory: a restart drops live calls.
 - SignalWire line: how much of an interrupted line was heard is estimated from the time it played, word by word; ElevenLabs' `/stream/with-timestamps` would make it exact. If the speech-to-text socket fails mid-call the session logs it and the call goes on deaf until someone hangs up. Keys are sent back to back; SignalWire does not document how it spaces them.

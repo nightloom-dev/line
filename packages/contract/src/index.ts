@@ -15,6 +15,8 @@ export const ServerEvent = z.discriminatedUnion("type", [
   // Line will not say what a tap on this card asked for (a red line), or could not: the card is open again.
   z.object({ type: z.literal("refused"), cardId: z.string(), reason: z.string(), at }),
   z.object({ type: z.literal("summary"), openui: z.string(), at }),
+  // The call was not started (public site: Line is busy, a limit was reached, a number it will not dial).
+  z.object({ type: z.literal("error"), message: z.string(), at }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
 

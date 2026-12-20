@@ -5,6 +5,7 @@ import type { Card, Turn } from "@line/brain";
 import { ClientEvent, ServerEvent, type Mission, type Persona, type Start } from "@line/contract";
 import type { WebSocket } from "ws";
 import { z } from "zod";
+import { placeRetellCall, retellCallOver, retellEnv, stopRetellCall } from "./retell.ts";
 import { hangUp, placeCall, relayTwiml, twilioEnv, type TwilioEnv } from "./twilio.ts";
 
 /** What the call uses of services/brain; tests inject a scripted one. */
@@ -15,7 +16,15 @@ export type Brain = Pick<
 export type Session = ReturnType<typeof createSession>;
 /** LINE_PHONE=browser: the call rings on the /phone page of this service instead of going through Twilio. */
 export type BrowserLine = { ring(id: string, greeting: string): void; over(id: string): void };
-type Deps = { brain: Brain; env: NodeJS.ProcessEnv; holdMs: number; browserLine?: BrowserLine; onEnd: () => void };
+type Deps = {
+  brain: Brain;
+  env: NodeJS.ProcessEnv;
+  holdMs: number;
+  browserLine?: BrowserLine;
+  /** Public mode: why this start is refused (a limit, a number Line will not dial), else undefined. */
+  admit?: (start: Start) => string | undefined;
+  onEnd: () => void;
+};
 type NoAt<T> = T extends unknown ? Omit<T, "at"> : never;
 type State = Extract<ServerEvent, { type: "state" }>["state"];
 type Line = { text: string } | { refused: string };
@@ -51,12 +60,13 @@ const parseJson = (data: unknown): unknown => {
   }
 };
 
-export function createSession(id: string, web: WebSocket, { brain, env, holdMs, browserLine, onEnd }: Deps) {
+export function createSession(id: string, web: WebSocket, { brain, env, holdMs, browserLine, admit, onEnd }: Deps) {
   let mission: Mission | undefined;
   let persona: Persona | undefined; // set in practice: no phone, the brain plays the operator
   let relay: WebSocket | undefined;
-  let placed: { twilio: TwilioEnv; sid: string } | undefined;
-  let answered = false; // Twilio fetched the TwiML: only then may the relay connect
+  let placed: { hangUp: () => Promise<void> } | undefined;
+  let retellCallId: string | undefined; // LINE_PHONE=retell: Retell's id, the path its LLM socket comes to
+  let answered = false; // Twilio fetched the TwiML (Retell: the call is placed): only then may the relay connect
   let state: State | undefined;
   let ended = false;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -174,6 +184,11 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   };
 
   const start = async (event: Start) => {
+    const refused = admit?.(event);
+    if (refused) {
+      emit({ type: "error", message: refused });
+      return void web.close();
+    }
     if ("practice" in event) {
       persona = event.practice;
       mission = {
@@ -196,13 +211,38 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
       spoken.push(brain.openingLine(mission)); // line 0: the page says the greeting itself
       return browserLine.ring(id, spoken[0]!);
     }
-    const twilio = twilioEnv(env);
-    if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
     try {
-      placed = { twilio, sid: await placeCall(twilio, id, phone) };
-      if (ended) await hangUp(twilio, placed.sid); // the user hung up while it was being placed
+      if (env.LINE_PHONE === "retell") {
+        const r = retellEnv(env);
+        if ("missing" in r) return end(`The call service is missing ${r.missing.join(", ")}`);
+        const callId = (retellCallId = await placeRetellCall(r, phone));
+        placed = { hangUp: () => stopRetellCall(r, callId) };
+        answered = true; // no TwiML: Retell opens the LLM socket when someone answers
+        void watch(() => retellCallOver(r, callId));
+      } else {
+        const twilio = twilioEnv(env);
+        if ("missing" in twilio) return end(`The call service is missing ${twilio.missing.join(", ")}`);
+        const sid = await placeCall(twilio, id, phone);
+        placed = { hangUp: () => hangUp(twilio, sid) };
+      }
+      if (ended) await placed.hangUp(); // the user hung up while it was being placed
     } catch (error) {
       await end(`The call did not go through: ${(error as Error).message}`);
+    }
+  };
+
+  /**
+   * Retell tells only a webhook about a call that was never answered (busy, no answer, failed): ask every few
+   * seconds while it rings instead, so the screen does not wait on a call that is over.
+   */
+  const watch = async (over: () => Promise<string | undefined>) => {
+    while (!ended && !relay) {
+      await new Promise((resolve) => setTimeout(resolve, 3000).unref());
+      const reason = ended || relay ? undefined : await over().catch(() => undefined);
+      if (reason && !relay) {
+        placed = undefined; // already over at Retell: nothing to stop
+        return void end(`The call ended: ${reason.replace(/_/g, " ")}`);
+      }
     }
   };
 
@@ -212,7 +252,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     clearTimeout(holdTimer);
     toRelay({ type: "end" }); // nothing follows <Connect> in the TwiML, so Twilio hangs up
     // Still ringing (no relay yet): cancel it rather than let it ring into a call nobody steers.
-    if (placed && !relay) hangUp(placed.twilio, placed.sid).catch((error) => console.error("call: hang-up failed", error.message));
+    if (placed && !relay) placed.hangUp().catch((error) => console.error("call: hang-up failed", error.message));
     browserLine?.over(id);
     if (reason) addFact(reason);
     setState("ended");
@@ -258,6 +298,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
       if (!text || text.length > 600 || (voiced[n] = (voiced[n] ?? 0) + 1) > 2) return undefined;
       return text;
     },
+    /** LINE_PHONE=retell: Retell's id for this call, once placed. */
+    retellCallId: () => retellCallId,
     /** A live call that was answered (its TwiML fetched) and has no relay socket yet. */
     awaitsRelay: () => Boolean(mission && !persona && answered && !relay && !ended),
     twiml(twilio: TwilioEnv) {
@@ -282,6 +324,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
           const greeting = brain.openingLine(mission);
           transcript.push({ speaker: "line", text: greeting });
           emit({ type: "utterance", speaker: "line", text: greeting, final: true });
+          // Retell has no welcome greeting of its own: the first line it gets is its begin message.
+          if (env.LINE_PHONE === "retell") toRelay({ type: "text", token: greeting, last: true });
           // On the browser line a person pressed Answer: there is no menu or hold music to wait out.
           if (browserLine) setState("human");
         } else if (message.type === "prompt") {

@@ -2,13 +2,18 @@
 // /status/:id and talks over /relay/:id (ConversationRelay: Twilio does speech, we do text).
 // With LINE_PHONE=browser there is no Twilio: the other side answers at /phone, a page on this machine
 // that speaks the same relay messages (the browser does the speech). With LINE_PHONE=signalwire SignalWire
-// takes Twilio's place and streams audio to /relay/:id; signalwire.ts speaks the relay messages for it.
+// takes Twilio's place and streams audio to /relay/:id; signalwire.ts speaks the relay messages for it. With
+// LINE_PHONE=retell Retell dials and does the speech, and opens its LLM socket at /retell/llm/:retellCallId.
+// With PUBLIC_ORIGIN set, the public site at that origin may start calls too, within the limits in public.ts.
 // Start with `npm start` in this folder; the npm script loads the repo root .env.
 import * as realBrain from "@line/brain";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Start } from "@line/contract";
 import { WebSocketServer } from "ws";
+import { publicLimits } from "./public.ts";
+import { retellRelay } from "./retell.ts";
 import { createSession, type Brain, type BrowserLine, type Session } from "./session.ts";
 import { streamRelay } from "./signalwire.ts";
 import { hangupTwiml, twilioEnv, validSignature } from "./twilio.ts";
@@ -28,6 +33,8 @@ export type CallServerOptions = {
 export function createCallServer({ brain = realBrain, env = process.env, holdMs = 3000 }: CallServerOptions = {}): Server {
   const sessions = new Map<string, Session>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: maxBodyBytes });
+  const publicOrigin = env.PUBLIC_ORIGIN?.replace(/\/+$/, "");
+  const limits = publicOrigin ? publicLimits(env) : undefined;
 
   // The browser line: calls ring on every open /phone page, which then opens the relay itself.
   const phones = new Set<ServerResponse>();
@@ -102,22 +109,33 @@ export function createCallServer({ brain = realBrain, env = process.env, holdMs 
 
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy()); // a client that resets mid-handshake must not crash the process
-    const [, kind, id = ""] = new RegExp(`^/(ws/call|relay)/(${uuid})$`, "i").exec(path(req)) ?? [];
-    const session = sessions.get(id);
-    // One web socket per call id; the relay only for a call we placed, whose TwiML Twilio has fetched,
-    // and that has no relay yet. On the browser line the relay comes from the /phone page on this machine.
+    const [, kind, id = ""] = new RegExp(`^/(ws/call|relay|retell/llm)/(${uuid}|call_\\w{1,64})$`, "i").exec(path(req)) ?? [];
+    const session =
+      kind === "retell/llm" ? [...sessions.values()].find((s) => s.retellCallId() === id) : /^call_/.test(id) ? undefined : sessions.get(id);
+    // Public mode: the public site may start calls too (never on the browser line, which rings this machine).
+    const fromSite = Boolean(publicOrigin && !browserLine && req.headers.origin === publicOrigin);
+    // One web socket per call id; the relay only for a call we placed, whose TwiML Twilio has fetched (Retell:
+    // that it placed under this id), and that has no relay yet. On the browser line the relay comes from the
+    // /phone page on this machine.
     // ponytail: the relay handshake is not signature-checked; the call id is a random UUID only Twilio and
-    // the browser know. Check X-Twilio-Signature on the upgrade if that ever stops being enough.
+    // the browser know (Retell's only Retell and us). Check X-Twilio-Signature on the upgrade if that ever
+    // stops being enough.
     const ok =
-      kind === "ws/call" ? !session && local(req) : kind === "relay" && session?.awaitsRelay() && (!browserLine || local(req));
-    if (kind === "relay") console.log(`call: relay ${ok ? "connected" : "refused"}`);
+      kind === "ws/call"
+        ? !session && (local(req) || fromSite)
+        : (kind === "relay" || kind === "retell/llm") && session?.awaitsRelay() && (!browserLine || local(req));
+    if (kind && kind !== "ws/call") console.log(`call: relay ${ok ? "connected" : "refused"}`);
     if (!ok) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     wss.handleUpgrade(req, socket, head, (ws) => {
+      if (kind === "retell/llm") return session!.attachRelay(retellRelay(ws));
       if (kind === "relay") {
         if (ringing.delete(id)) toPhones({ type: "over", id }); // answered: any other phone page stops ringing
         return session!.attachRelay(env.LINE_PHONE === "signalwire" ? streamRelay(ws, env) : ws);
       }
-      sessions.set(id, createSession(id, ws, { brain, env, holdMs, browserLine, onEnd: () => sessions.delete(id) }));
+      // Limits count by visitor: Cloudflare's client address, else the first X-Forwarded-For hop (the proxy's).
+      const ip = header(req, "cf-connecting-ip") ?? header(req, "x-forwarded-for")?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "";
+      const admit = limits && ((start: Start) => limits(ip, start, sessions.size));
+      sessions.set(id, createSession(id, ws, { brain, env, holdMs, browserLine, admit, onEnd: () => sessions.delete(id) }));
     });
   });
   return server;
