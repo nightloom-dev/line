@@ -101,19 +101,30 @@ it("places the call through Retell and steers it over the LLM socket: greeting, 
   const agent = await socket<RetellOut>("/retell/llm/call_1abc");
   expect(await refusedWith("/retell/llm/call_1abc")).toBe(404);
 
-  // Config, then the begin message: the greeting, which the other side cannot talk away.
-  await agent.until((all) => all.length >= 2);
-  expect(agent.got[0]).toEqual({ response_type: "config", config: { auto_reconnect: true, call_details: false } });
-  expect(agent.got[1]).toEqual({ response_type: "response", response_id: 0, content: stub.openingLine(mission), content_complete: true, no_interruption_allowed: true });
+  // The socket opens while it rings: config, an empty begin message (Line waits), and a reminder after 4 s of silence.
+  await agent.until((all) => all.length >= 3);
+  expect(agent.got).toEqual([
+    { response_type: "config", config: { auto_reconnect: true, call_details: false } },
+    { response_type: "response", response_id: 0, content: "", content_complete: true },
+    { response_type: "update_agent", agent_config: { reminder_trigger_ms: 4000, reminder_max_count: 1 } },
+  ]);
+  expect(web.got.filter((e) => e.type === "utterance")).toEqual([]); // nothing said into the ringing
+  expect(web.got.at(-1)).toMatchObject({ type: "state", state: "dialing" });
+  // Their first words get the greeting, which they cannot talk away.
+  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "Hello?" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 1, content: stub.openingLine(mission), content_complete: true, no_interruption_allowed: true });
+  expect(web.got.filter((e) => e.type === "utterance").map((e) => (e as { text: string }).text)).toEqual(["Hello?", stub.openingLine(mission)]);
   agent.send({ interaction_type: "ping_pong", timestamp: 1234 });
   await agent.until((all) => all.some((m) => m.response_type === "ping_pong"));
   expect(agent.got.at(-1)).toEqual({ response_type: "ping_pong", timestamp: 1234 });
 
   // The other side's turn: a caption while it talks, then the finished turn becomes a card.
   const greeting = { role: "agent", content: stub.openingLine(mission) };
-  agent.send({ interaction_type: "update_only", transcript: [greeting, { role: "user", content: "I can offer" }] });
-  const offer = [greeting, { role: "user", content: "I can offer $65 a month." }];
-  agent.send({ interaction_type: "response_required", response_id: 1, transcript: offer });
+  const hello = { role: "user", content: "Hello?" };
+  agent.send({ interaction_type: "update_only", transcript: [hello, greeting, { role: "user", content: "I can offer" }] });
+  const offer = [hello, greeting, { role: "user", content: "I can offer $65 a month." }];
+  agent.send({ interaction_type: "response_required", response_id: 2, transcript: offer });
   await web.until((all) => all.some((e) => e.type === "card"));
   expect(web.got).toContainEqual(expect.objectContaining({ type: "utterance", speaker: "agent", text: "I can offer", final: false }));
   expect(web.got).toContainEqual(expect.objectContaining({ type: "utterance", speaker: "agent", text: "I can offer $65 a month.", final: true }));
@@ -121,19 +132,19 @@ it("places the call through Retell and steers it over the LLM socket: greeting, 
 
   // A tap answers the open request; the next line has none open, so Retell says it at once.
   web.send({ type: "tap", cardId: card.id, action: "counter", value: 50 });
-  await agent.until((all) => all.some((m) => m.response_id === 1));
-  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 1, content: "Could you do 50 dollars a month?", content_complete: true });
+  await agent.until((all) => all.some((m) => m.response_id === 2));
+  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 2, content: "Could you do 50 dollars a month?", content_complete: true });
   web.send({ type: "say", text: "And no new contract, please." });
   await agent.until((all) => all.some((m) => m.response_type === "agent_interrupt"));
   expect(agent.got.at(-1)).toEqual({ response_type: "agent_interrupt", interrupt_id: 1, content: "And no new contract, please.", content_complete: true });
 
   // A turn Retell extends in the same entry reaches the session as only what is new.
-  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [...offer.slice(0, 1), { role: "user", content: "I can offer $65 a month. Or $58." }] });
+  agent.send({ interaction_type: "response_required", response_id: 3, transcript: [...offer.slice(0, 2), { role: "user", content: "I can offer $65 a month. Or $58." }] });
   await web.until((all) => all.some((e) => e.type === "utterance" && e.text === "Or $58."));
 
   web.send({ type: "hangup" });
   await agent.until((all) => all.some((m) => m.end_call));
-  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 2, content: "", content_complete: true, end_call: true });
+  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 3, content: "", content_complete: true, end_call: true });
   await web.until((all) => all.some((e) => e.type === "summary"));
   expect(requests.map((r) => r.path)).toEqual(["/v2/create-phone-call"]); // answered: hung up over the socket, not REST
 });
@@ -144,17 +155,17 @@ it("answers every turn that gets no card, and re-introduces Line to someone new;
   web.send({ type: "start", mission: { ...mission, target: 55, redLines: ["No new contract"] } });
   await until(() => requests.length === 1);
   const agent = await socket<RetellOut>("/retell/llm/call_1abc");
-  await agent.until((all) => all.length >= 2);
-  const greeting = { role: "agent", content: stub.openingLine(mission) };
-  const said = (id: number, content: string) =>
-    agent.send({ interaction_type: "response_required", response_id: id, transcript: [greeting, { role: "user", content }] });
-  // The stub brain says what it is asked to; a turn with no card is answered, toward the goal.
+  await agent.until((all) => all.length >= 3);
+  const said = (id: number, content: string) => agent.send({ interaction_type: "response_required", response_id: id, transcript: [{ role: "user", content }] });
+  // Their first words get the greeting, not a reply.
   said(1, "BrightBio. This is Sam.");
   await agent.until((all) => all.some((m) => m.response_id === 1));
-  expect(agent.got.at(-1)!.content).toMatch(/^Answer what they just said .*\(Lower the internet bill, \$55 a month, No new contract\)/);
-  // Retell corrects the first words while it extends the entry: only the words after them are new.
+  expect(agent.got.at(-1)!.content).toBe(stub.openingLine(mission));
+  // Retell corrects the first words while it extends the entry: only the words after them are new. The stub brain
+  // says what it is asked to; a turn with no card is answered, toward the goal.
   said(2, "BrightWave. This is Sam. How can I help you today?");
   await agent.until((all) => all.some((m) => m.response_id === 2));
+  expect(agent.got.at(-1)!.content).toMatch(/^Answer what they just said .*\(Lower the internet bill, \$55 a month, No new contract\)/);
   expect(web.got.filter((e) => e.type === "utterance" && e.speaker === "agent").map((e) => (e as { text: string }).text)).toEqual([
     "BrightBio. This is Sam.",
     "How can I help you today?",
@@ -181,17 +192,37 @@ it("says one line per turn: a reply still being prepared is dropped once Line sa
   web.send({ type: "start", mission });
   await until(() => requests.length === 1);
   const agent = await socket<RetellOut>("/retell/llm/call_1abc");
-  await agent.until((all) => all.length >= 2);
-  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "How can I help you today?" }] });
+  await agent.until((all) => all.length >= 3);
+  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "Hello?" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [{ role: "user", content: "Hello? How can I help you today?" }] });
   await web.until((all) => all.some((e) => e.type === "utterance" && e.text === "How can I help you today?"));
   web.send({ type: "say", text: "I'd like to lower my bill." });
-  await agent.until((all) => all.some((m) => m.response_id === 1));
+  await agent.until((all) => all.some((m) => m.response_id === 2));
   release();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(agent.got.filter((m) => m.response_type === "response" || m.response_type === "agent_interrupt").map((m) => m.content)).toEqual([
+    "",
     stub.openingLine(mission),
     "I'd like to lower my bill.",
   ]);
+});
+
+it("greets someone who answers and stays silent, when Retell reports the silence", async () => {
+  await start();
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000006");
+  web.send({ type: "start", mission });
+  await until(() => requests.length === 1);
+  const agent = await socket<RetellOut>("/retell/llm/call_1abc");
+  await agent.until((all) => all.length >= 3);
+  agent.send({ interaction_type: "reminder_required", response_id: 1, transcript: [] });
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  expect(agent.got.at(-1)).toEqual({ response_type: "response", response_id: 1, content: stub.openingLine(mission), content_complete: true, no_interruption_allowed: true });
+  expect(web.got).toContainEqual(expect.objectContaining({ type: "state", state: "human" }));
+  // Later silences do not repeat it.
+  agent.send({ interaction_type: "reminder_required", response_id: 2, transcript: [{ role: "agent", content: stub.openingLine(mission) }] });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(agent.got.filter((m) => m.content === stub.openingLine(mission))).toHaveLength(1);
 });
 
 it("stops a call that is still ringing, and ends one Retell reports as never answered", async () => {

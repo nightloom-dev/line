@@ -99,9 +99,8 @@ export function retellRelay(socket: WebSocket): WebSocket {
   const toSession = (message: object) => relay.emit("message", JSON.stringify(message));
   const toRetell = (message: object) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(message));
 
-  // Response 0 is the begin message, open from the start: the session's first line, the greeting, answers it.
-  let open: number | undefined = 0;
-  let begin = true;
+  let open: number | undefined;
+  let begin = true; // the first line Line says is the greeting: the other side cannot talk it away
   let interrupts = 0;
   let heard = { index: -1, words: 0 }; // how much of Retell's transcript has reached the session as turns
   let partial = "";
@@ -146,7 +145,12 @@ export function retellRelay(socket: WebSocket): WebSocket {
   }
 
   toRetell({ response_type: "config", config: { auto_reconnect: true, call_details: false } });
-  setImmediate(() => toSession({ type: "setup" })); // once the session listens: it answers with the greeting
+  // The socket opens while the phone still rings, so the begin message is empty: Line waits for the other side.
+  // Their first words get the greeting; if they answer and say nothing, Retell's reminder after 4 s of silence
+  // (one per silence) does.
+  toRetell({ response_type: "response", response_id: 0, content: "", content_complete: true });
+  toRetell({ response_type: "update_agent", agent_config: { reminder_trigger_ms: 4000, reminder_max_count: 1 } });
+  setImmediate(() => toSession({ type: "setup" })); // once the session listens
 
   socket.on("message", (data) => {
     const m = parse(data) as RetellIn | undefined;
@@ -161,6 +165,7 @@ export function retellRelay(socket: WebSocket): WebSocket {
       partial = "";
       const text = unheard(m.transcript, true);
       if (text) toSession({ type: "prompt", voicePrompt: text, last: true });
+      else if (m.interaction_type === "reminder_required") toSession({ type: "silence" });
     }
   });
   socket.on("error", (error) => relay.emit("error", error)); // `close` follows

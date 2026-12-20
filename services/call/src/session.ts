@@ -46,6 +46,8 @@ const RelayMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("interrupt"), utteranceUntilInterrupt: z.string().optional() }),
   z.object({ type: z.literal("dtmf"), digit: z.string() }),
   z.object({ type: z.literal("error"), description: z.string().optional() }),
+  // Not ConversationRelay's: the Retell line's word for "they answered and have said nothing for a few seconds".
+  z.object({ type: z.literal("silence") }),
 ]);
 /** What we send ConversationRelay. Only these types: Twilio drops the socket after ten unknown ones. */
 type RelayOut = { type: "text"; token: string; last: true } | { type: "sendDigits"; digits: string } | { type: "end" };
@@ -73,6 +75,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   let longestPartial = 0; // words in the longest partial prompt of the turn being heard
   let lastHold = 0; // when Line last said a hold phrase
   let lastCard: string | undefined; // the card shown last: while it is not tapped, the user is deciding
+  let greetPending = false; // Retell line: the greeting waits until the other side is on the line
   let turnsHeard = 0; // turns the other side finished, counted as they arrive (before the brain reads them)
   let linesSaid = 0; // lines Line has said: a reply prepared before the latest one is not said
   const people = new Set<string>(); // who has been on the line, by first name or team, lower case
@@ -127,6 +130,16 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     lastHold = Date.now();
     speak(brain.holdPhrase(), { answer: false });
   };
+  /** The greeting (the AI and recording disclosure, SPEC §6) said now, once the other side is on the line. */
+  const greet = () => {
+    greetPending = false;
+    const greeting = brain.openingLine(mission!);
+    transcript.push({ speaker: "line", text: greeting });
+    linesSaid++;
+    emit({ type: "utterance", speaker: "line", text: greeting, final: true });
+    toRelay({ type: "text", token: greeting, last: true });
+  };
+
   /** The brain threw (network, auth, rate limit): stall once and keep the call going. */
   const stall = (error: unknown) => {
     console.error("call: the brain failed", error instanceof Error ? error.message : error);
@@ -143,6 +156,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         emit({ type: "utterance", speaker: "agent", text, final: true });
         const before = [...transcript];
         transcript.push({ speaker: "agent", text });
+        // Their first words ("Hello?", "Brightwave, this is Sam") are answered with the greeting, not a reply.
+        const greeted = greetPending && (greet(), true);
         // A slow or failed answer from the model must not lose what the business said: a hold phrase covers
         // one more try at the same words, with more time.
         const m = mission;
@@ -165,7 +180,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         const who = heard.newPerson?.toLowerCase().match(/[a-z]+/)?.[0];
         const newcomer = Boolean(who && people.size > 0 && !people.has(who));
         if (who) people.add(who);
-        if (!heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, newcomer);
+        if (!greeted && !heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, newcomer);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
@@ -380,14 +395,19 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (!parsed.success || !mission || ended) return; // `info` and message types we do not use
         const message = parsed.data;
         if (message.type === "setup") {
+          // Retell opens its socket while the phone still rings: Line greets once the other side speaks, or has
+          // answered and stays silent (`silence`), never into the ringing.
+          if (env.LINE_PHONE === "retell") return void (greetPending = true);
           // Twilio speaks the welcome greeting from the TwiML as the call connects.
           const greeting = brain.openingLine(mission);
           transcript.push({ speaker: "line", text: greeting });
           emit({ type: "utterance", speaker: "line", text: greeting, final: true });
-          // Retell has no welcome greeting of its own: the first line it gets is its begin message.
-          if (env.LINE_PHONE === "retell") toRelay({ type: "text", token: greeting, last: true });
           // On the browser line a person pressed Answer: there is no menu or hold music to wait out.
           if (browserLine) setState("human");
+        } else if (message.type === "silence") {
+          if (!greetPending) return;
+          setState("human"); // someone picked up and is waiting
+          greet();
         } else if (message.type === "prompt") {
           // Twilio's docs do not say whether the final prompt carries the whole turn or its tail: the two
           // lengths in the log tell (a partial longer than the final means a tail).

@@ -27,7 +27,7 @@ test("mission → scout first → tiles → table → tap a row → sample call 
   await expect(rows.nth(2)).toContainText("$92");
 
   await rows.nth(1).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Riverside Cycles, dialing…");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Riverside Cycles, ringing…");
   await expect(page.getByRole("note")).toHaveText(sampleNote); // the row starts a sample, not a real call
   await page.getByRole("button", { name: "12-speed, $89" }).click({ timeout: 15_000 });
 

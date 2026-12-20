@@ -50,8 +50,8 @@ export const PracticeNote = ({ recorded }: { recorded?: boolean }) => (
   </p>
 );
 
-const states = { dialing: "Dialing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
-const headlines = { dialing: "dialing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
+const states = { dialing: "Ringing", menu: "Phone menu", hold: "On hold", human: "Live", ended: "Ended" };
+const headlines = { dialing: "ringing…", menu: "in the phone menu.", hold: "on hold.", ended: "call ended." };
 
 type Props = {
   events: ServerEvent[];
@@ -158,7 +158,7 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
   const stage: StageState = status === "human" ? (current ? "you" : caption?.speaker === "line" ? "line" : "agent") : status;
   const words = status === "human" || status === "menu" ? caption : undefined;
   const idle = {
-    dialing: `Dialing ${business}`,
+    dialing: `Ringing ${business}…`,
     menu: "Phone menu",
     hold: `On hold ${mmss(heldMs)}`,
     human: "",
