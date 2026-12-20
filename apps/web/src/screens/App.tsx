@@ -10,6 +10,7 @@ import { Practice, personaFor, readShared, RESULT_HASH, SharedResult, type Pract
 import { Scout } from "./Scout";
 import { Summary } from "./Summary";
 import { TextThread } from "./TextThread";
+import { Tour } from "./Tour";
 import "./screens.css";
 
 // URL knobs: ?sample=stock-check picks the mission and its replay, ?speed=20 plays the replay (and the demo
@@ -163,7 +164,9 @@ function Screen() {
       onCall={(plan) => setView({ at: "call", plan, business: mission.business, phone: publicSite ? plan.phone : phone, contact: mission.contact })}
       onScout={mission.scout && ((plan) => setView({ at: "scout", plan }))}
       onText={phone ? (plan) => setView({ at: "text", plan, phone }) : undefined}
-    />
+    >
+      <Tour sample={sample} />
+    </Mission>
   );
 }
 
