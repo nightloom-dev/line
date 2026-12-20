@@ -31,7 +31,14 @@ export type Mission = {
 };
 
 /** What the user set before the call. */
-export type CallPlan = { target?: number; redLines: string[] };
+/** `phone`: on the public site, the visitor's own number (E.164), which the live call rings. */
+export type CallPlan = { target?: number; redLines: string[]; phone?: string };
+
+/** A US or Canada number as typed ("(415) 555-2671", "+1 415…") → +1 and ten digits, or undefined. */
+export const usPhone = (typed: string) => {
+  const digits = typed.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return /^[2-9]\d{2}[2-9]\d{6}$/.test(digits) ? `+1${digits}` : undefined;
+};
 
 /** A call made before this one, and what it saved per month. */
 export type EarlierCall = { date: string; business: string; result: string; minutes: number; saved: number };
@@ -219,6 +226,8 @@ type Props = {
   /** The user's bills and earlier calls; a part without data is left out. */
   account?: Account;
   onCall: (plan: CallPlan) => void;
+  /** The public site: a live call rings the visitor's phone, so the Mission asks for it. */
+  askPhone?: boolean;
   /** Text and Scout arrive with their own tasks; without a handler the button is off. */
   onText?: (plan: CallPlan) => void;
   onScout?: (plan: CallPlan) => void;
@@ -230,11 +239,13 @@ type Props = {
 };
 
 /** Before the call: the goal, what Line knows and how it will use it, the limits the user sets, their bills and calls. */
-export function Mission({ mission: m, account, onCall, onText, onScout, onPractice, onBills, onBill }: Props) {
+export function Mission({ mission: m, account, onCall, askPhone, onText, onScout, onPractice, onBills, onBill }: Props) {
   const [target, setTarget] = useState(m.target?.value);
   const [redLines, setRedLines] = useState(() => new Set(m.redLines.filter((r) => r.on).map((r) => r.id)));
   const shown = useRunning(target);
-  const plan: CallPlan = { target, redLines: [...redLines] };
+  const [typed, setTyped] = useState("");
+  const phone = usPhone(typed);
+  const plan: CallPlan = { target, redLines: [...redLines], phone };
   const toggle = (id: string) =>
     setRedLines((all) => {
       const next = new Set(all);
@@ -364,7 +375,21 @@ export function Mission({ mission: m, account, onCall, onText, onScout, onPracti
               <p className="card-note">Line never agrees past these, and nothing is agreed until you tap.</p>
             </fieldset>
             <div className="mission-actions">
-              <button className="btn primary" onClick={() => onCall(plan)}>
+              {askPhone && (
+                <label className="form-field">
+                  <span className="card-head">Your phone (US or Canada)</span>
+                  <input
+                    className="field"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="+1 415 555 2671"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                  />
+                  <span className="card-note">Line calls this number. You answer as the business and steer Line from this screen.</span>
+                </label>
+              )}
+              <button className="btn primary" disabled={askPhone && !phone} onClick={() => onCall(plan)}>
                 <Phone aria-hidden size={16} /> Call {m.business}
               </button>
               <div className="mission-more">

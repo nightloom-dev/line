@@ -6,7 +6,7 @@ import { Card, propsOf } from "../cards/Card";
 import { SummaryProps, type ClientEvent, type Persona, type ServerEvent } from "@line/contract";
 import { usd } from "../cards/Offer";
 import { Savings, savingOf } from "../cards/Summary";
-import { LiveCall, PracticeNote } from "./LiveCall";
+import { LiveCall, NotCalled, PracticeNote } from "./LiveCall";
 
 /** How a practice went: monthly price at the start and at the end, saved a year, taps it took. */
 export type PracticeResult = { start: number; final: number; perYear: number; moves: number };
@@ -124,6 +124,8 @@ export function Practice({ speed = 1, persona, target, redLines, onExit }: Props
   const result = practiceResult(events, moves);
   const summary = events.findLast(ofType("summary"));
   const again = () => setRound((n) => n + 1);
+  const error = events.find(ofType("error"));
+  if (error) return <NotCalled business="Practice operator" message={error.message} onExit={onExit} />;
   if (result) return <Done result={result} recorded={!persona} onAgain={again} onExit={onExit} />;
   // A summary without both prices (the operator never named a final one): show it as it is.
   if (summary)

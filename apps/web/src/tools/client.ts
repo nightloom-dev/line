@@ -80,6 +80,9 @@ export async function orDemo<T>(
 }
 
 async function call<T>(schema: { parse(data: unknown): T }, path: string, body?: unknown): Promise<T> {
+  // The public site never reaches the tools service: visitors get the demo data, never a real text, letter,
+  // email or paid lookup.
+  if (import.meta.env.VITE_PUBLIC === "1") throw new Unreachable("The tools run on demo data on this site");
   let res: Response;
   try {
     res = await fetch(`/api/tools${path}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

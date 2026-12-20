@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:demo": "VITE_DEMO=1 vite build",
+    "build:public": "VITE_PUBLIC=1 vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",

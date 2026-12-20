@@ -66,6 +66,32 @@ type Props = {
 };
 
 /** The call as a line: what was said, and the cards hanging off it. The newest card is the one to tap. */
+/** A call that never started (the public site's limits, a number Line will not dial, no call service). */
+export const NotCalled = ({ business, message, onPractice, onExit }: { business: string; message: string; onPractice?: () => void; onExit: () => void }) => (
+  <main className="screen call">
+    <header className="screen-head">
+      <p className="eyebrow">Not called</p>
+      <h1>
+        {business}, <em>not called.</em>
+      </h1>
+    </header>
+    <p className="demo-note" role="alert">
+      <PhoneOff aria-hidden size={16} />
+      {message}
+    </p>
+    <div className="card-actions">
+      {onPractice && (
+        <button className="btn primary" onClick={onPractice}>
+          <Dumbbell aria-hidden size={15} /> Practice
+        </button>
+      )}
+      <button className="btn" onClick={onExit}>
+        <ArrowLeft aria-hidden size={15} /> Back to mission
+      </button>
+    </div>
+  </main>
+);
+
 export function LiveCall({ events, send, business, target, sample, practice, onExit }: Props) {
   const [tapped, setTapped] = useState<Record<string, Picked>>({}); // card id → what the user tapped, until refused
   const [asked, setAsked] = useState<Record<string, Picked>>({}); // card id → the last tap, kept after a refusal

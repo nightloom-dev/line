@@ -52,6 +52,19 @@ describe("Mission", () => {
     expect(onCall).toHaveBeenCalledWith({ target: 50, redLines: ["no-contract", "keep-speed", "may-cancel"] });
   });
 
+  it("on the public site asks for the visitor's US or Canada phone before a live call", () => {
+    const onCall = vi.fn();
+    render(<Mission mission={missions["internet-bill"]} askPhone onCall={onCall} />);
+    const call = screen.getByRole("button", { name: "Call Brightwave Internet" }) as HTMLButtonElement;
+    const phone = screen.getByRole("textbox", { name: /Your phone \(US or Canada\)/ });
+    expect(call.disabled).toBe(true);
+    fireEvent.change(phone, { target: { value: "+44 7911 123456" } });
+    expect(call.disabled).toBe(true);
+    fireEvent.change(phone, { target: { value: "1 (415) 392-2671" } });
+    fireEvent.click(call);
+    expect(onCall).toHaveBeenCalledWith(expect.objectContaining({ phone: "+14153922671" }));
+  });
+
   it("the run of the call follows the target and the red lines", () => {
     render(<Mission mission={missions["internet-bill"]} onCall={() => {}} />);
     const steps = () =>
