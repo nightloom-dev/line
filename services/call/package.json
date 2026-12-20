@@ -6,7 +6,8 @@
     "start": "node --env-file-if-exists=../../.env src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "retell:agent": "node --env-file-if-exists=../../.env scripts/retell-agent.ts"
+    "retell:agent": "node --env-file-if-exists=../../.env scripts/retell-agent.ts",
+    "rehearse": "node --env-file-if-exists=../../.env scripts/rehearse.ts"
   },
   "dependencies": {
     "@line/brain": "*",

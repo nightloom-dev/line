@@ -9,6 +9,7 @@ export const openingLine = (m: Mission) =>
   `Hi, this is an AI assistant calling on behalf of ${m.customer}. This call may be recorded. ${m.goal}.`;
 
 export const holdPhrase = () => "One moment, please.";
+export { quickLine } from "@line/brain";
 
 export async function hear(_m: Mission, _transcript: Turn[], utterance: string): Promise<Heard> {
   const digits = /press (\d)/i.exec(utterance)?.[1];

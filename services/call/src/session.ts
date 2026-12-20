@@ -11,9 +11,11 @@ import { hangUp, placeCall, relayTwiml, twilioEnv, type TwilioEnv } from "./twil
 /** What the call uses of services/brain; tests inject a scripted one. */
 export type Brain = Pick<
   typeof brainModule,
-  "openingLine" | "holdPhrase" | "hear" | "lineForTap" | "lineForSay" | "summaryFor" | "operatorReply"
+  "openingLine" | "quickLine" | "holdPhrase" | "hear" | "lineForTap" | "lineForSay" | "summaryFor" | "operatorReply"
 >;
 export type Session = ReturnType<typeof createSession>;
+// Capitalized words after "this is" / "I'm" that are not a person's name.
+const notNames = new Set(["Not", "Just", "So", "Sorry", "Afraid", "Happy", "Glad", "Here", "Billing", "Customer", "Loyalty", "Retention", "Support", "Sales", "The"]);
 /** LINE_PHONE=browser: the call rings on the /phone page of this service instead of going through Twilio. */
 export type BrowserLine = { ring(id: string, greeting: string): void; over(id: string): void };
 type Deps = {
@@ -147,67 +149,94 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     hold();
   };
 
-  /** The other side finished a turn: show it, let the brain read it, then show what it found. */
-  const turn = (said: () => Promise<string>) => {
+  /**
+   * The other side finished a turn: show it and answer at once where the words alone say what to answer (the
+   * greeting, someone new, "Hello?"), then let the brain read it and show what it found. A relay's words are
+   * handled as they arrive, not behind the brain's reading of the turn before.
+   */
+  const turn = (said: string | (() => Promise<string>)) => {
     turnsHeard++;
+    const now = typeof said === "string" ? heardNow(said) : undefined;
     turns = turns
-      .then(async () => {
-        const text = await said();
-        if (ended || !mission) return;
-        emit({ type: "utterance", speaker: "agent", text, final: true });
-        const before = [...transcript];
-        transcript.push({ speaker: "agent", text });
-        // Their first words ("Hello?", "Brightwave, this is Sam") are answered with the greeting, not a reply.
-        const greeted = greetPending && (greet(), true);
-        // A slow or failed answer from the model must not lose what the business said: a hold phrase covers
-        // one more try at the same words, with more time.
-        const m = mission;
-        // The facts heard so far count as known, so the brain does not report them again in other words.
-        const known = { ...m, facts: [...m.facts, ...facts] };
-        const heard = await brain.hear(known, before, text).catch((error) => {
-          stall(error);
-          if (ended) return;
-          return brain.hear(known, before, text, true).catch((again) => {
-            console.error("call: the brain failed twice on one turn", again instanceof Error ? again.message : again);
-          });
-        });
-        if (ended || !heard) return;
-        if (heard.state) setState(heard.state);
-        if (heard.menu) emit({ type: "menu", step: heard.menu.step });
-        const business = mission?.business;
-        heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
-        // Someone new is introduced to the call once; only the person who answered heard the greeting.
-        const who = heard.newPerson?.toLowerCase().match(/[a-z]+/)?.[0];
-        const newcomer = Boolean(who && !people.has(who) && (people.size > 0 || turnsHeard > 2));
-        if (who) people.add(who);
-        if (state === "hold") clearTimeout(holdTimer); // on hold: no hold phrases into the music
-        if (newcomer) withdraw(); // what the last person offered or asked is not this person's to answer
-        if (heard.card) show(heard.card);
-        if (newcomer) {
-          if (!persona) reply(m, true);
-        } else if (!greeted && !heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, false, text);
-        // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
-        const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
-        if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
-      })
+      .then(async () => read(typeof said === "string" ? now : heardNow(await said())))
       .catch(stall);
+  };
+
+  const heardNow = (text: string) => {
+    if (ended || !mission) return;
+    const m = mission;
+    emit({ type: "utterance", speaker: "agent", text, final: true });
+    const before = [...transcript];
+    transcript.push({ speaker: "agent", text });
+    // Their first words ("Hello?", "Brightwave, this is Sam") are answered with the greeting, not a reply.
+    const greeted = greetPending && (greet(), true);
+    const name = /\b(?:[Tt]his is|[Mm]y name is|I'm|I am)\s+([A-Z][a-z]+)\b/.exec(text)?.[1];
+    const who = name && !notNames.has(name) && !m.business.toLowerCase().includes(name.toLowerCase()) ? name : undefined;
+    const newcomer = Boolean(who && !people.has(who.toLowerCase()) && (people.size > 0 || state === "hold" || turnsHeard > 2));
+    if (who) people.add(who.toLowerCase());
+    if (greeted || persona) return { text, before, greeted, quick: false };
+    const back = state === "hold"; // after a transfer or a hold whoever speaks may be someone new
+    const asked = /\bwho (?:am I|are you) (?:speaking|talking) (?:with|to)\b|\bwho(?:'s| is) (?:this|calling)\b/i.test(text) || (back && /\bhow (?:can|may) I help\b/i.test(text));
+    const hello = /^(?:(?:hello|hi|hey)[\s,.!?]*)+(?:(?:are )?you (?:still )?there[\s,.!?]*)?$|^(?:are )?(?:you|anyone) (?:still )?there[\s,.!?]*$/i.test(text.trim());
+    const bye = /\b(?:have a (?:nice|good|great) (?:day|one|evening|night)|good ?bye|bye now)\b/i.test(text);
+    if (!newcomer && !asked && !hello && !bye) return { text, before, greeted, quick: false };
+    if (newcomer) withdraw(); // what the last person offered or asked is not this person's to answer
+    if (back) setState("human");
+    const waiting = lastCard !== undefined && !spent.has(lastCard);
+    const kind = bye ? "bye" : newcomer || asked || back ? "intro" : "here";
+    speak(brain.quickLine(m, facts, kind, { name: who, waiting }), { answer: false });
+    return { text, before, greeted, quick: true };
+  };
+
+  const read = async (now: ReturnType<typeof heardNow>) => {
+    if (!now || ended || !mission) return;
+    const { text, before, greeted, quick } = now;
+    // A slow or failed answer from the model must not lose what the business said: a hold phrase covers
+    // one more try at the same words, with more time.
+    const m = mission;
+    // The facts heard so far count as known, so the brain does not report them again in other words.
+    const known = { ...m, facts: [...m.facts, ...facts] };
+    const heard = await brain.hear(known, before, text).catch((error) => {
+      stall(error);
+      if (ended) return;
+      return brain.hear(known, before, text, true).catch((again) => {
+        console.error("call: the brain failed twice on one turn", again instanceof Error ? again.message : again);
+      });
+    });
+    if (ended || !heard) return;
+    if (heard.state && !(quick && heard.state === "hold")) setState(heard.state);
+    if (heard.menu) emit({ type: "menu", step: heard.menu.step });
+    const business = mission?.business;
+    heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
+    // Someone new is introduced to the call once (the words alone usually tell, above); only the person who
+    // answered heard the greeting.
+    const who = heard.newPerson?.toLowerCase().match(/[a-z]+/)?.[0];
+    const newcomer = Boolean(!quick && who && !people.has(who) && (people.size > 0 || turnsHeard > 2));
+    if (who) people.add(who);
+    if (state === "hold") clearTimeout(holdTimer); // on hold: no hold phrases into the music
+    if (newcomer) withdraw(); // what the last person offered or asked is not this person's to answer
+    if (heard.card) show(heard.card);
+    if (newcomer) {
+      if (!persona) speak(brain.quickLine(m, facts, "intro"), { answer: false });
+    } else if (!greeted && !quick && !heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, text);
+    // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
+    const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
+    if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
   };
 
   /**
    * A finished turn with no card is never left unanswered (live calls; the practice operator always goes on).
-   * Someone new on the line hears who is calling, for whom, what for and where things stand. Otherwise, while
-   * the user decides on a card, Line holds; with no card waiting it answers briefly and steers back to the goal.
+   * While the user decides on a card, Line holds; with no card waiting it answers briefly and steers back to
+   * the goal.
    */
-  const reply = (m: Mission, newcomer: boolean, said = "") => {
+  const reply = (m: Mission, said: string) => {
     const deciding = lastCard !== undefined && !spent.has(lastCard);
     // A question to Line ("Who am I speaking with?") is answered, never held.
-    if (deciding && !newcomer && !/\?\s*$/.test(said)) return hold();
+    if (deciding && !/\?\s*$/.test(said)) return hold();
     const want = [m.goal, m.target && `$${m.target} a month`, ...m.redLines].filter(Boolean).join(", ");
     say(
       m,
-      newcomer
-        ? `Someone new is on the line. Say briefly that Line is an AI assistant calling for ${m.customer}, what we want (${want}) and where things stand (${facts.slice(-3).join("; ") || "nothing offered yet"}).`
-        : `Answer what they just said in one short sentence and keep the call moving toward what we want (${want}). Answer a question only from the known facts; when their answer could mean either, ask one short question to make it clear. Do not accept or refuse an offer. Do not ask again for anything they already answered or said they cannot give. If Line's last line already answers it, say nothing.`,
+      `Answer what they just said in one short sentence and keep the call moving toward what we want (${want}). Answer a question only from the known facts; when their answer could mean either, ask one short question to make it clear. Do not accept or refuse an offer. Do not ask again for anything they already answered or said they cannot give; when they just gave what Line asked for (a confirmation number), thank them and read it back once. If Line's last line already answers it, say nothing.`,
     );
   };
 
@@ -430,7 +459,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
           if (message.last) {
             console.log(`call: heard a turn of ${words} words, longest partial ${longestPartial}`);
             longestPartial = 0;
-            turn(async () => message.voicePrompt);
+            turn(message.voicePrompt);
           } else {
             longestPartial = Math.max(longestPartial, words);
             emit({ type: "utterance", speaker: "agent", text: message.voicePrompt, final: false });

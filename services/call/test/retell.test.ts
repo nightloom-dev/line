@@ -176,14 +176,16 @@ it("answers every turn that gets no card, and re-introduces Line to someone new;
   said(3, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month.");
   await web.until((all) => all.some((e) => e.type === "card"));
   said(4, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month. Hi, this is Dana from the loyalty team.");
-  await agent.until((all) => all.some((m) => /^Someone new/.test(m.content ?? "")));
-  expect(agent.got.at(-1)).toMatchObject({ response_id: 4 });
-  expect(agent.got.at(-1)!.content).toMatch(/AI assistant calling for Alex Rivera, what we want \(Lower the internet bill, \$55 a month, No new contract\) and where things stand \(Offered \$70\/mo\)/);
+  // At once, from the words alone: no model between their words and Line's.
+  await agent.until((all) => all.some((m) => m.response_id === 4));
+  expect(agent.got.at(-1)!.content).toBe(
+    "Hi Dana, this is an AI assistant calling on behalf of Alex Rivera. This call may be recorded. Alex would like to lower the internet bill, ideally $55 a month, no new contract. So far: Offered $70 a month.",
+  );
   // The same name again is not someone new: an ordinary answer.
   said(5, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month. Hi, this is Dana from the loyalty team. Yes, this is Dana.");
   await agent.until((all) => all.some((m) => m.response_id === 5));
   expect(agent.got.at(-1)!.content).toMatch(/^Answer what they just said/);
-  expect(agent.got.filter((m) => /^Someone new/.test(m.content ?? ""))).toHaveLength(1);
+  expect(agent.got.filter((m) => /^Hi Dana/.test(m.content ?? ""))).toHaveLength(1);
 });
 
 it("a transfer: waits quietly, closes the old card for the new person, introduces Line, and never says a stale tap", async () => {
@@ -218,7 +220,13 @@ it("a transfer: waits quietly, closes the old card for the new person, introduce
   said(4, "Hi. This is Jordan from loyalty team. Who am I speaking with?");
   await agent.until((all) => all.some((m) => m.response_id === 4));
   expect(web.got).toContainEqual(expect.objectContaining({ type: "withdrawn", cardId: card.id }));
-  expect(agent.got.at(-1)!.content).toMatch(/^Someone new is on the line\. .*AI assistant calling for Alex Rivera.*\$55 a month.*Offered \$65\/mo/);
+  expect(agent.got.at(-1)!.content).toBe(
+    "Hi Jordan, this is an AI assistant calling on behalf of Alex Rivera. This call may be recorded. Alex would like to lower the internet bill, ideally $55 a month. So far: Offered $65 a month.",
+  );
+  // "Hello?" into a silence: answered at once.
+  said(5, "Hello?");
+  await agent.until((all) => all.some((m) => m.response_id === 5));
+  expect(agent.got.at(-1)!.content).toBe("Yes, I'm still here. Alex would like to lower the internet bill, ideally $55 a month.");
 
   // A tap on the closed card is never spoken.
   const after = spoken();

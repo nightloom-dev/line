@@ -92,6 +92,27 @@ export function openingLine(m: Mission): string {
   return `Hi, this is an AI assistant calling on behalf of ${m.customer}. This call may be recorded. ${firstName(m)} would like to ${verb}.`;
 }
 
+/**
+ * What Line says at once, without the model, when the line needs an answer now: someone new picked up after a
+ * transfer or asks who is calling (`intro`: the disclosure again, the goal, the last offer heard), or the other side
+ * asks "Hello?" into a silence (`here`), or the other side says goodbye (`bye`).
+ */
+export function quickLine(m: Mission, facts: string[], kind: "intro" | "here" | "bye", { name = "", waiting = false } = {}): string {
+  if (kind === "bye") return "Thank you for your help. You too, goodbye.";
+  const goal = m.goal.trim().replace(/[.!?]+$/, "");
+  const verb = /^[A-Z][a-z]/.test(goal) ? goal[0]!.toLowerCase() + goal.slice(1) : goal;
+  const red = m.redLines[0]?.trim().replace(/[.!?]+$/, "");
+  const want = m.target != null ? `, ideally ${money(m.target)} a month${red ? `, ${red[0]!.toLowerCase()}${red.slice(1)}` : ""}` : "";
+  const wants = `${firstName(m)} would like to ${verb}${want}.`;
+  if (kind === "here") return `Yes, I'm still here. ${waiting ? `I'm checking with ${firstName(m)}, one moment.` : wants}`;
+  const offer = facts.findLast((f) => /\$\d/.test(f))?.replace(/\s*\/\s*mo(nth)?\b/g, " a month").replace(/[.!?]+$/, "");
+  return [
+    `Hi${name ? ` ${name}` : ""}, this is an AI assistant calling on behalf of ${m.customer}. This call may be recorded.`,
+    wants,
+    offer && `So far: ${offer}.`,
+  ].filter(Boolean).join(" ");
+}
+
 const holdPhrases = ["One moment, let me check that.", "Just a moment, please.", "Bear with me one second.", "Let me check on that, one moment."];
 /** What Line says while the user has not tapped yet (SPEC §5: after 3 s). */
 export function holdPhrase(): string {
