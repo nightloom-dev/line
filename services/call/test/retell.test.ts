@@ -177,11 +177,50 @@ it("answers every turn that gets no card, and re-introduces Line to someone new;
   await agent.until((all) => all.some((m) => /^Someone new/.test(m.content ?? "")));
   expect(agent.got.at(-1)).toMatchObject({ response_id: 4 });
   expect(agent.got.at(-1)!.content).toMatch(/AI assistant calling for Alex Rivera, what we want \(Lower the internet bill, \$55 a month, No new contract\) and where things stand \(Offered \$70\/mo\)/);
-  // The same name again is not someone new: the user is still deciding on the offer, so Line holds.
+  // The same name again is not someone new: an ordinary answer.
   said(5, "BrightWave. This is Sam. How can I help you today? I can offer $70 a month. Hi, this is Dana from the loyalty team. Yes, this is Dana.");
   await agent.until((all) => all.some((m) => m.response_id === 5));
-  expect(agent.got.at(-1)!.content).toBe("One moment, please.");
+  expect(agent.got.at(-1)!.content).toMatch(/^Answer what they just said/);
   expect(agent.got.filter((m) => /^Someone new/.test(m.content ?? ""))).toHaveLength(1);
+});
+
+it("a transfer: waits quietly, closes the old card for the new person, introduces Line, and never says a stale tap", async () => {
+  await start();
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000007");
+  web.send({ type: "start", mission: { ...mission, target: 55 } });
+  await until(() => requests.length === 1);
+  const agent = await socket<RetellOut>("/retell/llm/call_1abc");
+  await agent.until((all) => all.length >= 3);
+  const turns: string[] = [];
+  const said = (id: number, content: string) => {
+    turns.push(content);
+    agent.send({ interaction_type: "response_required", response_id: id, transcript: turns.map((t) => ({ role: "user", content: t })) });
+  };
+  said(1, "Hello?");
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  said(2, "I can offer $65 a month.");
+  await web.until((all) => all.some((e) => e.type === "card"));
+  const card = web.got.find((e) => e.type === "card") as Extract<ServerEvent, { type: "card" }>;
+  const spoken = () => agent.got.filter((m) => m.response_type === "response" || m.response_type === "agent_interrupt").length;
+  const before = spoken();
+
+  // An announced transfer: Line says nothing and holds no phrase while it waits.
+  said(3, "I can't go lower. Let me transfer you to our loyalty team. One moment.");
+  await web.until((all) => all.some((e) => e.type === "state" && e.state === "hold"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(spoken()).toBe(before);
+
+  // Someone new with a direct question: the old card is closed, and Line answers at once with who it is.
+  said(4, "Hi. This is Jordan from loyalty team. Who am I speaking with?");
+  await agent.until((all) => all.some((m) => m.response_id === 4));
+  expect(web.got).toContainEqual(expect.objectContaining({ type: "withdrawn", cardId: card.id }));
+  expect(agent.got.at(-1)!.content).toMatch(/^Someone new is on the line\. .*AI assistant calling for Alex Rivera.*\$55 a month.*Offered \$65\/mo/);
+
+  // A tap on the closed card is never spoken.
+  const after = spoken();
+  web.send({ type: "tap", cardId: card.id, action: "counter", value: 50 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(spoken()).toBe(after);
 });
 
 it("says one line per turn: a reply still being prepared is dropped once Line says something else", async () => {

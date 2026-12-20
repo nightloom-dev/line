@@ -126,7 +126,8 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
   };
   /** A hold phrase, unless one was said in the last few seconds: a silent card and a failed step can coincide. */
   const hold = () => {
-    if (ended || Date.now() - lastHold < 3000) return;
+    // Not while the business has put us on hold itself (a transfer): nobody is there to hear it.
+    if (ended || state === "hold" || Date.now() - lastHold < 3000) return;
     lastHold = Date.now();
     speak(brain.holdPhrase(), { answer: false });
   };
@@ -175,12 +176,16 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
         if (heard.menu) emit({ type: "menu", step: heard.menu.step });
         const business = mission?.business;
         heard.facts.filter((f) => !facts.some((known) => sameFact(known, f, business))).forEach(addFact);
-        if (heard.card) show(heard.card);
-        // Someone new is introduced to the call once; the first person who answers already heard the greeting.
+        // Someone new is introduced to the call once; only the person who answered heard the greeting.
         const who = heard.newPerson?.toLowerCase().match(/[a-z]+/)?.[0];
-        const newcomer = Boolean(who && people.size > 0 && !people.has(who));
+        const newcomer = Boolean(who && !people.has(who) && (people.size > 0 || turnsHeard > 2));
         if (who) people.add(who);
-        if (!greeted && !heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, newcomer);
+        if (state === "hold") clearTimeout(holdTimer); // on hold: no hold phrases into the music
+        if (newcomer) withdraw(); // what the last person offered or asked is not this person's to answer
+        if (heard.card) show(heard.card);
+        if (newcomer) {
+          if (!persona) reply(m, true);
+        } else if (!greeted && !heard.card && !persona && !heard.menu && state !== "menu" && state !== "hold") reply(m, false, text);
         // Keys only in a phone menu: "to accept this offer, press 1" is for the user to decide, not the keypad.
         const digits = heard.menu?.digits.replace(/[^0-9w#*]/g, ""); // all ConversationRelay accepts
         if (digits && state === "menu") toRelay({ type: "sendDigits", digits });
@@ -193,9 +198,10 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
    * Someone new on the line hears who is calling, for whom, what for and where things stand. Otherwise, while
    * the user decides on a card, Line holds; with no card waiting it answers briefly and steers back to the goal.
    */
-  const reply = (m: Mission, newcomer: boolean) => {
+  const reply = (m: Mission, newcomer: boolean, said = "") => {
     const deciding = lastCard !== undefined && !spent.has(lastCard);
-    if (deciding && !newcomer) return hold();
+    // A question to Line ("Who am I speaking with?") is answered, never held.
+    if (deciding && !newcomer && !/\?\s*$/.test(said)) return hold();
     const want = [m.goal, m.target && `$${m.target} a month`, ...m.redLines].filter(Boolean).join(", ");
     say(
       m,
@@ -221,6 +227,15 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
       .catch(stall);
   };
 
+  /** The card waiting for a tap no longer applies: the screen closes it, and a tap on it is ignored. */
+  const withdraw = () => {
+    if (!lastCard || spent.has(lastCard)) return;
+    clearTimeout(holdTimer);
+    cards.delete(lastCard);
+    emit({ type: "withdrawn", cardId: lastCard });
+    lastCard = undefined;
+  };
+
   const show = (card: Card) => {
     cards.set(card.id, card);
     lastCard = card.id;
@@ -234,7 +249,7 @@ export function createSession(id: string, web: WebSocket, { brain, env, holdMs, 
     if (persona) return;
     let kept = 0;
     const keepAlive = () => {
-      if (ended || spent.has(card.id) || lastCard !== card.id) return;
+      if (ended || spent.has(card.id) || lastCard !== card.id || state === "hold") return;
       const m = mission!;
       say(m, "The customer is still deciding. Keep the line alive in one short sentence: what Line is checking with the customer, or where things stand. Do not accept, refuse or counter anything, and do not repeat Line's last line.", hold);
       if (++kept < 6) holdTimer = setTimeout(keepAlive, holdMs + 5000);

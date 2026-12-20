@@ -167,6 +167,13 @@ describe("hear", () => {
     expect((await hear(mission, [{ speaker: "line", text: "Can you confirm there's no TV or phone bundle?" }], "Nope.")).card).toBeUndefined();
   });
 
+  it("an announced transfer is a hold, never a dead end", async () => {
+    answer(heard({ kind: "DeadEnd", reason: "They cannot go lower" }));
+    const h = await hear(mission, [], "I can't go lower. Let me transfer you to our loyalty team. One moment.");
+    expect(h.card).toBeUndefined();
+    expect(h.state).toBe("hold");
+  });
+
   it("reads the new person on the line", async () => {
     answer({ state: "human", press: null, step: null, facts: [], card: null, newPerson: "Dana, loyalty team" });
     expect((await hear(mission, [], "Loyalty team, this is Dana.")).newPerson).toBe("Dana, loyalty team");

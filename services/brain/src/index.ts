@@ -133,7 +133,7 @@ const hearSystem = `You listen to a phone call that Line, an AI assistant, makes
   Offer: the business offers a price, plan or deal. price and afterPromo are monthly USD. term like "12 months". contract: true only when this price itself requires a contract, commitment or agreement; false when they say it needs none; null when they do not say. term and contract describe this price only: "The best I can do is $74, and with a two-year term I could go lower" is price 74, term null, contract null. leverage: copy one known fact that helps get a lower price, or null. A price the business offers or agrees to in answer to Line's counter ("I can do fifty-eight dollars a month") is a new Offer too, whether said in digits or in words: the customer has to accept or counter it.
   InfoRequest: the business asks for an account number, PIN, password, last digits, date of birth or other personal data. label names what they want; digits is its length if they said it. Never fill the value in. Never for a price.
   Choice: the business offers options or time slots; copy them as said. Only when the business asks what price the customer wants and names no price of its own, also a Choice: the question as asked, and 2 or 3 options like "$55 a month", starting at the target and rising in small steps, all below the current price (with no target, start a third below the current price). A price the business names is always an Offer.
-  DeadEnd: the business clearly refuses or cannot help with the goal. A short answer (yes, no, nope, sure) is read against the exact question Line asked last: "Nope" to "no TV or phone bundle, right?" means no bundle, which is no refusal. An answer that could mean either is no card: Line asks again.
+  DeadEnd: the business clearly refuses or cannot help with the goal. An announced transfer or hold ("I can't go lower. Let me transfer you to our loyalty team, one moment") is no dead end: state "hold", no card. A short answer (yes, no, nope, sure) is read against the exact question Line asked last: "Nope" to "no TV or phone bundle, right?" means no bundle, which is no refusal. An answer that could mean either is no card: Line asks again.
   No card for greetings, small talk, menus, hold, "let me check", questions answered by the goal, or the business confirming what Line just accepted.
 No fact about the business's own name: it is known, and speech recognition mishears it.
 Use only what the business said and the known facts. Never invent numbers. No account, PIN, card or SSN digits in facts.`;
@@ -188,6 +188,12 @@ export async function hear(m: Mission, transcript: Turn[], utterance: string, pa
   if (typeof out.newPerson === "string" && out.newPerson.trim()) heard.newPerson = out.newPerson.trim();
   // A bare yes or no is never a dead end on its own: what it refuses depends on how the question was put.
   const bare = /^\W*(?:yes|yeah|yep|yup|no|nope|nah|correct|right|sure|not really)\W*$/i.test(utterance);
+  // "Let me transfer you, one moment" is a hold, whatever came before it: Line waits for the next person.
+  const transfer = /\b(?:transfer(?:ring)? you|connect(?:ing)? you|put you (?:on hold|through)|please hold|hold on|one moment)\b/i.test(utterance);
+  if (transfer && (out.card as { kind?: string } | null)?.kind === "DeadEnd") {
+    out.card = null;
+    heard.state = "hold";
+  }
   if (out.card != null && !(bare && (out.card as { kind?: string }).kind === "DeadEnd")) {
     const card = cardFrom(m, out.card, utterance);
     if (card) heard.card = card;

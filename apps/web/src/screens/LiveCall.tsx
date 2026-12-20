@@ -103,7 +103,8 @@ export function LiveCall({ events, send, business, target, sample, practice, onE
   const agent = events.findLast(isAgent)?.text;
   const facts = factsOf(events);
   const last = events.findLast(ofType("card"));
-  const current = status !== "ended" && last && !tapped[last.id] ? last : undefined;
+  const withdrawn = events.some((e) => e.type === "withdrawn" && e.cardId === last?.id);
+  const current = status !== "ended" && last && !tapped[last.id] && !withdrawn ? last : undefined;
   const caption = events.findLast(ofType("utterance"));
   const start = events[0]?.at ?? 0;
 
