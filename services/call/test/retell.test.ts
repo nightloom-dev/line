@@ -156,7 +156,9 @@ it("answers every turn that gets no card, and re-introduces Line to someone new;
   await until(() => requests.length === 1);
   const agent = await socket<RetellOut>("/retell/llm/call_1abc");
   await agent.until((all) => all.length >= 3);
-  const said = (id: number, content: string) => agent.send({ interaction_type: "response_required", response_id: id, transcript: [{ role: "user", content }] });
+  const greeted = { role: "agent", content: stub.openingLine(mission) };
+  const said = (id: number, content: string) =>
+    agent.send({ interaction_type: "response_required", response_id: id, transcript: [{ role: "user", content }, ...(id > 1 ? [greeted] : [])] });
   // Their first words get the greeting, not a reply.
   said(1, "BrightBio. This is Sam.");
   await agent.until((all) => all.some((m) => m.response_id === 1));
@@ -194,7 +196,9 @@ it("a transfer: waits quietly, closes the old card for the new person, introduce
   const turns: string[] = [];
   const said = (id: number, content: string) => {
     turns.push(content);
-    agent.send({ interaction_type: "response_required", response_id: id, transcript: turns.map((t) => ({ role: "user", content: t })) });
+    const transcript = turns.map((t) => ({ role: "user", content: t }));
+    if (id > 1) transcript.splice(1, 0, { role: "agent", content: stub.openingLine(mission) });
+    agent.send({ interaction_type: "response_required", response_id: id, transcript });
   };
   said(1, "Hello?");
   await agent.until((all) => all.some((m) => m.response_id === 1));
@@ -234,7 +238,11 @@ it("says one line per turn: a reply still being prepared is dropped once Line sa
   await agent.until((all) => all.length >= 3);
   agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "Hello?" }] });
   await agent.until((all) => all.some((m) => m.response_id === 1));
-  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [{ role: "user", content: "Hello? How can I help you today?" }] });
+  agent.send({
+    interaction_type: "response_required",
+    response_id: 2,
+    transcript: [{ role: "user", content: "Hello? How can I help you today?" }, { role: "agent", content: stub.openingLine(mission) }],
+  });
   await web.until((all) => all.some((e) => e.type === "utterance" && e.text === "How can I help you today?"));
   web.send({ type: "say", text: "I'd like to lower my bill." });
   await agent.until((all) => all.some((m) => m.response_id === 2));
@@ -245,6 +253,31 @@ it("says one line per turn: a reply still being prepared is dropped once Line sa
     stub.openingLine(mission),
     "I'd like to lower my bill.",
   ]);
+});
+
+it("says the greeting first even when the first turn comes in two parts and Retell drops the first answer", async () => {
+  await start();
+  const web = await socket<ServerEvent>("/ws/call/00000000-0000-4000-8000-500000000008");
+  web.send({ type: "start", mission });
+  await until(() => requests.length === 1);
+  const agent = await socket<RetellOut>("/retell/llm/call_1abc");
+  await agent.until((all) => all.length >= 3);
+  const lines = () => agent.got.filter((m) => m.content).map((m) => `${m.response_id}: ${m.content}`);
+  // Retell ends the turn early; the greeting answers it, but they keep talking and Retell drops that answer.
+  agent.send({ interaction_type: "response_required", response_id: 1, transcript: [{ role: "user", content: "BrightWave billing. This" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 1));
+  // The rest of their sentence: still no greeting in Retell's transcript, so the greeting again, and nothing else.
+  agent.send({ interaction_type: "response_required", response_id: 2, transcript: [{ role: "user", content: "BrightWave billing. This is Sam. How can I help you?" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 2));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(lines()).toEqual([`1: ${stub.openingLine(mission)}`, `2: ${stub.openingLine(mission)}`]);
+  expect(agent.got.find((m) => m.response_id === 2)).toMatchObject({ no_interruption_allowed: true });
+  // Once Retell shows it said, Line goes on as usual.
+  const greeted = [{ role: "user", content: "BrightWave billing. This is Sam. How can I help you?" }, { role: "agent", content: stub.openingLine(mission) }];
+  agent.send({ interaction_type: "update_only", transcript: greeted });
+  agent.send({ interaction_type: "response_required", response_id: 3, transcript: [...greeted, { role: "user", content: "Sure, what's the account name?" }] });
+  await agent.until((all) => all.some((m) => m.response_id === 3));
+  expect(agent.got.find((m) => m.response_id === 3)!.content).toMatch(/^Answer what they just said/);
 });
 
 it("greets someone who answers and stays silent, when Retell reports the silence", async () => {

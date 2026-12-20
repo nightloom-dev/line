@@ -101,6 +101,11 @@ export function retellRelay(socket: WebSocket): WebSocket {
 
   let open: number | undefined;
   let begin = true; // the first line Line says is the greeting: the other side cannot talk it away
+  // The greeting until the other side speaks after Retell's transcript shows it said. Retell drops an answer when
+  // the other side goes on talking ("BrightWave billing. This… is Sam, how can I help?"), so until then every new
+  // request gets the greeting again and nothing else is said: the disclosure is always the first thing they hear,
+  // and no other line answers or cuts into it.
+  let greeting: string | undefined;
   let interrupts = 0;
   let heard = { index: -1, words: 0 }; // how much of Retell's transcript has reached the session as turns
   let partial = "";
@@ -124,12 +129,14 @@ export function retellRelay(socket: WebSocket): WebSocket {
 
   /** Line says something: the open response, or an interruption when none is open. */
   const say = (fields: { content: string; end_call?: true; digit_to_press?: string }) => {
+    const first = begin;
+    if (first) [begin, greeting] = [false, fields.content];
+    else if (greeting !== undefined && !fields.end_call) return void console.log("call: a line waits out the greeting, dropped");
     if (open !== undefined) {
       // The greeting is the AI and recording disclosure (SPEC §6): the other side cannot talk it away.
-      toRetell({ response_type: "response", response_id: open, content_complete: true, ...(begin && { no_interruption_allowed: true }), ...fields });
+      toRetell({ response_type: "response", response_id: open, content_complete: true, ...(first && { no_interruption_allowed: true }), ...fields });
       open = undefined;
-      begin = false;
-    } else toRetell({ response_type: "agent_interrupt", interrupt_id: ++interrupts, content_complete: true, ...fields });
+    } else toRetell({ response_type: "agent_interrupt", interrupt_id: ++interrupts, content_complete: true, ...(first && { no_interruption_allowed: true }), ...fields });
   };
 
   function fromSession(message: RelayIn | undefined) {
@@ -163,6 +170,11 @@ export function retellRelay(socket: WebSocket): WebSocket {
     } else if (m?.interaction_type === "response_required" || m?.interaction_type === "reminder_required") {
       open = m.response_id; // a newer request replaces an older one, which Retell no longer wants
       partial = "";
+      if (m.transcript.some((u) => u.role === "agent")) greeting = undefined; // said, and they spoke after it
+      if (greeting !== undefined) {
+        toRetell({ response_type: "response", response_id: open, content: greeting, content_complete: true, no_interruption_allowed: true });
+        open = undefined;
+      }
       const text = unheard(m.transcript, true);
       if (text) toSession({ type: "prompt", voicePrompt: text, last: true });
       else if (m.interaction_type === "reminder_required") toSession({ type: "silence" });
