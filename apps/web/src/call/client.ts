@@ -59,7 +59,11 @@ export function connectCall(id: string, start: Start, onEvent: OnEvent): Call {
       ws.readyState === WebSocket.OPEN
         ? ws.send(JSON.stringify(event))
         : console.warn("call: socket not open, dropped", event.type),
-    close: () => ws.close(),
+    // Closed on purpose (the screen left, or React's development double run of an effect): not an error.
+    close: () => {
+      ws.onclose = null;
+      ws.close();
+    },
   };
 }
 

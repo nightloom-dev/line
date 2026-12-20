@@ -140,6 +140,7 @@ describe("connectCall", () => {
     sent: string[] = [];
     onmessage: ((m: { data: string }) => void) | null = null;
     onopen: (() => void) | null = null;
+    onclose: (() => void) | null = null;
     constructor(public url: URL) {
       FakeSocket.last = this;
     }
@@ -167,5 +168,21 @@ describe("connectCall", () => {
     ws.onopen!();
     call.send({ type: "tap", cardId: "c1", action: "accept" });
     expect(ws.sent).toEqual([JSON.stringify(start), '{"type":"tap","cardId":"c1","action":"accept"}']);
+  });
+
+  it("says the call service could not be reached only when the socket closes by itself before any event", () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    const start = { type: "start", practice: { company: "B", product: "P", price: 89, floor: 55, style: "firm" } } as const;
+    const got: ServerEvent[] = [];
+    // React's development mode runs an effect twice: the first socket is closed on purpose, before it opens.
+    const first = connectCall("call 1", start, (e) => got.push(e));
+    const ws = FakeSocket.last;
+    first.close();
+    ws.onclose?.();
+    expect(got).toEqual([]);
+
+    connectCall("call 2", start, (e) => got.push(e));
+    FakeSocket.last.onclose!();
+    expect(got).toEqual([expect.objectContaining({ type: "error", message: expect.stringMatching(/could not reach/) })]);
   });
 });
